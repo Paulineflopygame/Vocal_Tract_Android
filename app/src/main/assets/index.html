@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>TractoLab</title>
+  <link rel="stylesheet" href="lab.css">
+  <script src="dsp.js" defer></script>
+  <script src="nasal-weights.js" defer></script>
+  <script src="lab.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 29v-6A17 17 0 0 1 22 6h9M11 29v-6a11 11 0 0 1 11-11h8M17 29v-6a5 5 0 0 1 5-5h5"/></svg><h1>TractoLab</h1></div>
+    <div class="tools">
+      <button type="button" id="btnHelp" class="quiet">Guía</button>
+      <button type="button" id="btnTheme" class="square" aria-label="Cambiar tema" title="Cambiar tema"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+    </div>
+  </header>
+  <div class="workspace">
+    <section class="source" aria-label="Audio para analizar">
+      <div class="file"><strong id="fileName">Demo de vocales</strong><span id="fileMeta">Preparando audio…</span></div>
+      <div class="actions">
+        <button class="primary" id="btnRec" type="button" aria-pressed="false"><i class="dot"></i><span id="recTxt">Grabar</span></button>
+        <button id="btnOpen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h9a1 1 0 0 1 1 1l-2 8H4L2 7z"/></svg>Abrir audio</button>
+        <input type="file" id="fileIn" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac,.opus" hidden>
+        <button id="btnDemo" type="button">Demo</button>
+      </div>
+    </section>
+    <div class="transport" aria-label="Reproducción">
+      <button type="button" class="play" id="btnPlay" aria-label="Reproducir"><svg id="icoPlay" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg></button>
+      <div class="clock"><span id="tNow">0.000</span><small> / <span id="tDur">0.000</span> s</small></div>
+      <div class="seg rates" role="group" aria-label="Velocidad de reproducción">
+        <button type="button" data-rate="1" aria-pressed="true">1×</button><button type="button" data-rate="0.5" aria-pressed="false">½×</button><button type="button" data-rate="0.25" aria-pressed="false">¼×</button><button type="button" data-rate="0.1" aria-pressed="false">⅒×</button>
+      </div>
+      <button id="btnLoop" type="button" class="square" aria-pressed="false" aria-label="Repetir audio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12V9a3 3 0 0 1 3-3h11l-3-3m3 3-3 3m5 3v3a3 3 0 0 1-3 3H6l3 3m-3-3 3-3"/></svg></button>
+    </div>
+    <main>
+      <section class="card model">
+        <header class="section-head"><h2>Tracto vocal</h2><button type="button" id="btnLabels" class="quiet" aria-pressed="true">Etiquetas</button></header>
+        <div class="stage" id="stage">
+          <canvas id="gl" aria-label="Modelo 3D del tracto vocal"></canvas>
+          <div class="labels" id="labels" aria-hidden="true"></div>
+          <div class="hud"><span class="chip" id="chip">Silencio</span><div class="vowel" id="rVow"></div></div>
+          <div id="glFallback" hidden>La vista 3D necesita WebGL. Puedes seguir el audio en las gráficas de abajo.</div>
+          <div class="busy" id="busy" role="status"><div><span id="busyTxt">Analizando…</span><progress id="busyBar" max="1" value="0"></progress></div></div>
+        </div>
+        <div class="views">
+          <div class="control"><span>Vista</span><div class="seg" role="group" aria-label="Vista del modelo"><button type="button" data-mode="xray" aria-pressed="true">Rayos X</button><button type="button" data-mode="cut" aria-pressed="false">Sagital</button><button type="button" data-mode="tract" aria-pressed="false">Solo tracto</button></div></div>
+          <div class="control"><span>Cámara</span><div class="seg" role="group" aria-label="Cámara"><button type="button" data-cam="head" aria-pressed="true">Cabeza</button><button type="button" data-cam="profile" aria-pressed="false">Perfil</button><button type="button" data-cam="larynx" aria-pressed="false">Laringe</button></div></div>
+        </div>
+        <dl class="readings">
+          <div><dt>Tono · F0</dt><dd id="rF0">–</dd></div><div><dt>F1</dt><dd id="rF1">–</dd></div><div><dt>F2</dt><dd id="rF2">–</dd></div><div><dt>F3</dt><dd id="rF3">–</dd></div>
+        </dl>
+        <dl class="details">
+          <div><dt>Nivel</dt><dd id="rLv">–</dd></div><div><dt>Nasal</dt><dd id="rNa">–</dd></div><div><dt>Estrechamiento</dt><dd id="rCo">–</dd></div>
+        </dl>
+      </section>
+      <section class="card timeline">
+        <header class="section-head"><h2>Onda y espectrograma</h2></header>
+        <div class="lanes" id="lanes" role="slider" tabindex="0" aria-label="Posición en el audio" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><canvas id="cTime"></canvas></div>
+        <div class="timeline-tools">
+          <div class="seg" role="group" aria-label="Avance preciso"><button type="button" id="prevFrame" aria-label="Retroceder 10 milisegundos">−10 ms</button><button type="button" id="nextFrame" aria-label="Avanzar 10 milisegundos">+10 ms</button></div>
+          <div class="seg" role="group" aria-label="Escala temporal"><button type="button" id="zoomOut" aria-label="Alejar la línea de tiempo">−</button><button type="button" id="zoomReset">Todo</button><button type="button" id="zoomIn" aria-label="Acercar la línea de tiempo">+</button></div>
+        </div>
+      </section>
+      <aside class="scopes" aria-label="Gráficas de análisis">
+        <section class="card">
+          <header class="section-head"><h2>Pliegues vocales</h2><span>Vista superior</span></header>
+          <div class="plot"><canvas id="cGlot" aria-label="Modelo de apertura de los pliegues vocales"></canvas></div>
+          <label class="strobe" for="strobe">Cámara lenta <input type="range" id="strobe" min="20" max="400" step="10" value="80"><output id="strobeOut" for="strobe">÷80</output></label>
+        </section>
+        <section class="card">
+          <header class="section-head"><h2>Espectro</h2></header>
+          <div class="legend"><span>Señal</span><span>Filtro del tracto</span><span>Armónicos</span></div>
+          <div class="plot"><canvas id="cSpec" aria-label="Espectro, filtro y armónicos"></canvas></div>
+        </section>
+        <section class="card">
+          <header class="section-head"><h2>Modelo de tubo y vocales</h2></header>
+          <div class="split"><canvas id="cArea" aria-label="Sección del tracto según su posición"></canvas><canvas id="cVow" aria-label="Mapa vocálico F1 y F2"></canvas></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <dialog id="help" aria-labelledby="helpTitle">
+    <form method="dialog"><header><h2 id="helpTitle">Guía de TractoLab</h2><button class="square" id="btnHelpClose" aria-label="Cerrar guía" type="submit">×</button></header></form>
+    <h3>Explora una grabación</h3>
+    <p>Pulsa <b>Grabar</b> y habla, o abre un archivo de audio. Se analizan los primeros 20 segundos. La demo recorre cinco vocales y una secuencia con sonidos nasales. El análisis se realiza en el dispositivo.</p>
+    <p>Arrastra con un dedo para girar la cabeza. Con dos dedos puedes ampliar o desplazarla. Toca la onda para escuchar ese instante. Pellizca la línea de tiempo para ampliar una región o usa los controles de 10 ms para comparar dos instantes cercanos.</p>
+    <h3>Tono, resonancia y forma</h3>
+    <p><b>F0</b> indica cuántas veces por segundo vibran los pliegues durante un sonido sonoro. <b>F1, F2 y F3</b> son resonancias estimadas a partir del espectro. Prueba a mantener el mismo tono al pasar de «a» a «i» y observa cómo se mueve el punto del mapa vocálico.</p>
+    <p>El motor sigue la periodicidad cada 10 ms y estima un filtro de predicción lineal de 16 polos en ventanas de 25 ms. Sus coeficientes permiten calcular un tubo de 16 secciones. En la onda, las zonas sombreadas indican sonoridad y la franja de color marca sonidos nasales.</p>
+    <h3>Cómo interpretar el modelo</h3>
+    <p>Varias formas del tracto pueden producir un sonido parecido. La lengua y el estrechamiento representan una estimación, más fiable en vocales claras. La animación de los pliegues sigue el tono y el nivel del audio, a cámara lenta.</p>
+    <p>El detector nasal usa 14 bandas de energía y el contexto de cada instante. Estima cierres en los labios para /m/, en la punta de la lengua para /n/ y en el dorso para /ŋ/. El ruido y el eco reducen su fiabilidad. El mapa de vocales usa referencias fonéticas del inglés.</p>
+    <h3>Teclado</h3><p>Espacio reproduce o pausa. R graba o detiene. Las flechas avanzan o retroceden 10 ms. Inicio vuelve al principio.</p>
+    <h3>Créditos</h3><p>Motor de análisis, modelo 3D y demo de Vocal Tract Lab, de Chiranjeevi Sagi. Licencia MIT.</p>
+  </dialog>
+  <div class="drop" id="drop">Suelta el archivo de audio para analizarlo</div>
+  <div class="toast" id="toast" role="alert"></div>
+</body>
+</html>
