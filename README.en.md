@@ -1,0 +1,36 @@
+# TractoLab for Android
+
+English · [Español](README.md)
+
+Record a vowel, open an audio file or play the built-in demo to see how pitch, formants and a 3D vocal tract model change over time. The app includes the Vocal Tract Lab engine and works offline. Audio stays in memory for the current session.
+
+## Language
+
+TractoLab starts in the device language. Tap the globe marked **EN** or **ES** in the top bar to choose **English**, **Español** or **Device language**. Switching keeps the current audio, playhead and view. Android 13 and later also expose the choice in the system’s app language settings. English is used when neither supported language is in the device language list.
+
+## Using the lab
+
+- Tap **Record** to grant microphone access and start a take. Recording stops when you tap **Stop**, leave the app or reach 20 seconds.
+- **Open audio** uses the Android file picker. The first 20 seconds are analyzed. WAV, MP3, M4A, OGG and FLAC support depends on the installed Android System WebView codecs.
+- **Demo** plays five synthesized vowels followed by nasal sounds. You can loop playback and choose 1×, ½×, ¼× or ⅒× speed.
+- Drag the model to rotate. Use two fingers to zoom or pan. Choose X-ray, sagittal or tract-only views, or switch between head, profile and larynx cameras.
+- Touch or drag the waveform and spectrogram to scrub. Pinch the timeline to zoom and pan. Use **−10 ms** and **+10 ms** to compare nearby moments, and **Fit all** to show the full recording.
+- The charts show the vocal folds in slow motion, the spectrum with its envelope and harmonics, the tract area and an F1–F2 vowel chart. Open **Guide** for an explanation.
+
+The model estimates tract shape from sound. Different tongue positions and tract shapes can produce similar sounds. The fold animation follows the measured pitch and level.
+
+## Build and install
+
+Open the project in Android Studio or use the Gradle wrapper. Builds use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. The app runs on Android 8.0 (API 26) and later with an up-to-date Android System WebView.
+
+| Task | Linux or macOS | Windows PowerShell |
+| --- | --- | --- |
+| Build a debug APK | `./gradlew assembleDebug` | `.\gradlew.bat assembleDebug` |
+| Install on a connected device | `./gradlew installDebug` | `.\gradlew.bat installDebug` |
+| Run Android tests | `./gradlew connectedDebugAndroidTest` | `.\gradlew.bat connectedDebugAndroidTest` |
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Run the signal-processing tests with `node --test tests/signal.test.cjs` (Node.js 20+). The Android workflow also builds the APK and runs the tests in an emulator.
+
+## Credits
+
+The synthesis, signal processing, nasal detector weights and 3D rendering come from Chiranjeevi Sagi’s Vocal Tract Lab. The Android adaptation adds device integration, touch controls and the English and Spanish interface. [Upstream revision](https://github.com/chiranjeevi-sagi/vocal-tract-lab/tree/e46e3bca0383676f8e76a459cda023e514e04a70) · [MIT license](LICENSE)

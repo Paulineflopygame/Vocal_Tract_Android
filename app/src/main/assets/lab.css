@@ -125,3 +125,8 @@ dialog p+p { margin-top:6px }
 @media (orientation:landscape) and (max-height:500px) {
   .transport { position:static }.stage { height:280px }
 }
+.language { position:relative; display:inline-flex; align-items:center; justify-content:center; gap:5px; min-height:44px; padding:0 7px; color:#e3efe7; font-size:13px; font-weight:600; border-radius:8px }
+.language svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6 }
+.language select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font:inherit }
+.language:focus-within { outline:3px solid #8ce9c8; outline-offset:1px }
+@media (max-width:345px) { .mast { padding-inline:8px }.mast .quiet { padding-inline:7px }.brand { gap:4px } }

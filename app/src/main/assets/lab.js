@@ -1,5 +1,6 @@
 (() => {
 'use strict';
+const {text, number} = LabI18n;
 const $ = s => document.querySelector(s), $$ = s => Array.from(document.querySelectorAll(s));
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -17,7 +18,7 @@ function readTheme() {
 }
 
 /* ================= state ================= */
-const S = { A: null, buffer: null, dur: 0, t: 0, playing: false, startCtx: 0, startT: 0, rate: 1, loop: false,
+const S = { A: null, buffer: null, source: null, dur: 0, t: 0, playing: false, startCtx: 0, startT: 0, rate: 1, loop: false,
   v0: 0, v1: 1, mode: 'xray', labels: !matchMedia('(max-width: 750px)').matches, strobe: 80, dirty: true, hover: -1 };
 // smoothed display state
 const D = { area: new Float32Array(16).fill(2.2), lev: 0, voiced: 0, jaw: 0, abd: 0.8, amp: 0, f0: 0, phase: 0, fr: 0, nas: 0, pl: 1, plc: 0 };
@@ -27,8 +28,8 @@ const NASAL_SHAPES = [
   [0.02, 0.5, 2, 2.8, 3, 3, 2.7, 2.3, 2, 2, 2.2, 2.5, 2.5, 2.2, 1.8, 1.5],
   [1.2, 0.4, 0.02, 0.5, 1.8, 2.6, 2.7, 2.3, 2, 2, 2.2, 2.5, 2.5, 2.2, 1.8, 1.5],
   [1.4, 2.0, 2.4, 2.2, 1.2, 0.3, 0.02, 0.4, 1.4, 2, 2.2, 2.5, 2.5, 2.2, 1.8, 1.5]];
-const PLACE_NAME = ['m · labios cerrados', 'n · punta en los alvéolos', 'ŋ · dorso en el velo'];
-const REGION = j => j < 1 ? 'labios' : j < 3 ? 'alvéolos' : j < 6 ? 'paladar duro' : j < 9 ? 'velo' : j < 13 ? 'faringe' : 'laringe';
+const PLACE_NAME = ['labial', 'alveolar', 'velar'];
+const REGION = j => j < 1 ? 'lips' : j < 3 ? 'alveolarRidge' : j < 6 ? 'hardPalate' : j < 9 ? 'velum' : j < 13 ? 'pharynx' : 'larynx';
 const VOWELS = [['i', 270, 2290], ['ɪ', 390, 1990], ['ɛ', 530, 1840], ['æ', 660, 1720], ['ɑ', 730, 1090], ['ɔ', 570, 840], ['ʊ', 440, 1020], ['u', 300, 870], ['ʌ', 640, 1190], ['ɝ', 490, 1350]];
 
 /* ================= audio ================= */
@@ -45,9 +46,10 @@ function play() {
   node.onended = () => { if (tok !== playTok || !S.playing) return; if (S.loop) { S.t = 0; S.playing = false; play(); } else { S.playing = false; S.t = S.dur; setIcon(); } };
   node.start(0, S.t); S.startCtx = c.currentTime; S.startT = S.t; S.playing = true; setIcon();
 }
-function pause() { if (!S.playing) return; S.t = clamp(now(), 0, S.dur); S.playing = false; playTok++; stopNode(); setIcon(); }
+function pause() { if (!S.playing) return; S.t = clamp(now(), 0, S.dur); S.playing = false; playTok++; stopNode(); setIcon(); updatePosition(S.t); }
 function seek(t, scrub) {
   t = clamp(t, 0, S.dur);
+  updatePosition(t);
   if (S.playing) { S.t = t; S.playing = false; play(); return; }
   S.t = t;
   if (scrub && S.buffer && performance.now() - lastGrain > 45 && t < S.dur - 0.08) { // audible scrubbing
@@ -58,12 +60,14 @@ function seek(t, scrub) {
   }
 }
 function setIcon() {
-  $('#btnPlay').setAttribute('aria-label', S.playing ? 'Pausar' : 'Reproducir');
+  $('#btnPlay').setAttribute('aria-label', text(S.playing ? 'pause' : 'play'));
   $('#icoPlay').innerHTML = S.playing ? '<path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/>' : '<path d="M4 2.5v11l9-5.5z"/>'; }
 function makeBuffer(ch, len, sr) { try { return new AudioBuffer({ numberOfChannels: ch, length: len, sampleRate: sr }); } catch (e) { return ctx().createBuffer(ch, len, sr); } }
 function decode(ab) { const c = ctx(); return new Promise((res, rej) => { const p = c.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); }); }
 
-function toast(msg) { const el = $('#toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 5000); }
+let toastKey = null;
+let busyKey = 'analyzing', busyParams;
+function toast(key) { toastKey = key; const el = $('#toast'); el.textContent = text(key); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 5000); }
 let loading = false;
 function updateControls() {
   const locked = loading || REC.pending || REC.on;
@@ -71,16 +75,42 @@ function updateControls() {
   $('#btnDemo').disabled = $('#btnOpen').disabled = locked;
   $('#btnPlay').disabled = !S.buffer || locked;
 }
-function busy(on, text) {
+function busy(on, key, params) {
   if (on) $('#toast').classList.remove('on');
   loading = on;
   $('#busy').classList.toggle('on', on);
-  if (text) $('#busyTxt').textContent = text;
+  if (key) {
+    busyKey = key;
+    busyParams = params;
+    $('#busyTxt').textContent = text(key, params);
+  }
   updateControls();
 }
 
-async function setAudio(buffer, name, note) {
-  pause(); busy(true, 'Analizando tono, espectro y tracto…'); $('#busyBar').value = 0;
+function renderAudioInfo() {
+  const {source, buffer, dur} = S;
+  if (!source) return;
+  let name = source.name;
+  let note = '';
+  if (source.kind === 'demo') {
+    name = text('demoTitle');
+    note = text('demoNote');
+  } else if (source.kind === 'recording') {
+    const time = source.date.toLocaleTimeString(LabI18n.language, {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+    name = text('recordingName', {time});
+    if (source.boosted) note = text('boosted');
+  } else if (source.originalDuration > dur) {
+    note = text('clipped', {duration: number(source.originalDuration, 1)});
+  }
+  const channels = buffer.numberOfChannels === 1 ? 'mono' : text('channels', {count: buffer.numberOfChannels});
+  const metadata = [number(dur, 2) + ' s', number(buffer.sampleRate / 1000, 1) + ' kHz', channels];
+  if (note) metadata.push(note);
+  $('#fileName').textContent = name;
+  $('#fileMeta').textContent = metadata.join(' · ');
+  $('#tDur').textContent = number(dur, 3);
+}
+async function setAudio(buffer, source) {
+  pause(); busy(true, 'analyzingAudio'); $('#busyBar').value = 0;
   await new Promise(r => setTimeout(r, 30));
   const len = buffer.length, mono = new Float32Array(len);
   for (let c = 0; c < buffer.numberOfChannels; c++) { const d = buffer.getChannelData(c); for (let i = 0; i < len; i++) mono[i] += d[i] / buffer.numberOfChannels; }
@@ -90,25 +120,25 @@ async function setAudio(buffer, name, note) {
   A.top = mx + 4;
   S.A = A; S.buffer = buffer; S.dur = buffer.duration; S.t = 0; S.v0 = 0; S.v1 = S.dur; S.dirty = true;
   buildSpectrogram();
-  $('#fileName').textContent = name;
-  $('#fileMeta').textContent = `${S.dur.toFixed(2)} s · ${(buffer.sampleRate / 1000).toFixed(1)} kHz · ${buffer.numberOfChannels === 1 ? 'mono' : buffer.numberOfChannels + ' canales'}${note ? ' · ' + note : ''}`;
-  $('#tDur').textContent = S.dur.toFixed(3);
+  S.source = source;
+  renderAudioInfo();
   $('#lanes').setAttribute('aria-valuemax', S.dur.toFixed(3));
   busy(false);
 }
 async function loadFile(file) {
   if (!file || REC.on || REC.pending || loading) return;
   try {
-    busy(true, 'Abriendo ' + file.name);
-    let buf = await decode(await file.arrayBuffer()), note = '';
+    busy(true, 'opening', {name: file.name});
+    let buf = await decode(await file.arrayBuffer());
+    const originalDuration = buf.duration;
     if (buf.duration > 20) {
       const n = Math.floor(20 * buf.sampleRate), b2 = makeBuffer(buf.numberOfChannels, n, buf.sampleRate);
       for (let c = 0; c < buf.numberOfChannels; c++) b2.getChannelData(c).set(buf.getChannelData(c).subarray(0, n));
-      note = `primeros 20 s de ${buf.duration.toFixed(1)} s`; buf = b2;
+      buf = b2;
     }
     if (buf.duration < 0.05) throw new Error('too short');
-    await setAudio(buf, file.name, note);
-  } catch (e) { busy(false); toast('No se ha podido leer el audio. Prueba con un WAV, MP3, M4A, OGG o FLAC.'); }
+    await setAudio(buf, {kind: 'file', name: file.name, originalDuration});
+  } catch (e) { busy(false); toast('unreadable'); }
 }
 /* ---------- microphone recording: raw samples, no compression, up to 20 s ---------- */
 const REC = { on: false, pending: false, epoch: 0, stream: null, proc: null, src: null,
@@ -117,7 +147,7 @@ function recUI() {
   const button = $('#btnRec');
   button.classList.toggle('rec', REC.on);
   button.setAttribute('aria-pressed', REC.on);
-  $('#recTxt').textContent = REC.on ? 'Parar ' + (REC.n / REC.sr).toFixed(1) + ' s' : 'Grabar';
+  $('#recTxt').textContent = REC.on ? text('stopTimer', {time: number(REC.n / REC.sr, 1)}) : text('record');
   updateControls();
 }
 function releaseMicrophone() {
@@ -133,7 +163,7 @@ function releaseMicrophone() {
 async function recStart() {
   if (REC.on || REC.pending || loading) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    toast('La grabación necesita una versión de Android System WebView con acceso al micrófono.');
+    toast('micUnsupported');
     return;
   }
   pause();
@@ -171,8 +201,8 @@ async function recStart() {
     REC.on = false;
     releaseMicrophone();
     if (epoch === REC.epoch) toast(error.name === 'NotAllowedError'
-      ? 'Permite el micrófono para grabar. Puedes activarlo en Ajustes → Aplicaciones → TractoLab → Permisos.'
-      : 'No se ha podido abrir el micrófono. Comprueba que está disponible.');
+      ? 'micDenied'
+      : 'micUnavailable');
   } finally {
     REC.pending = false;
     recUI();
@@ -185,7 +215,7 @@ async function recStop(autoplay = true) {
   const chunks = REC.chunks, sr = REC.sr, n = Math.min(REC.n, Math.floor(20 * sr)), epoch = REC.epoch;
   REC.chunks = [];
   recUI();
-  if (n < 0.3 * sr) { toast('Graba al menos un tercio de segundo.'); return; }
+  if (n < 0.3 * sr) { toast('tooShort'); return; }
   const buffer = makeBuffer(1, n, sr), samples = buffer.getChannelData(0);
   let offset = 0;
   for (const chunk of chunks) {
@@ -196,15 +226,14 @@ async function recStop(autoplay = true) {
   }
   let peak = 0;
   for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-  if (peak < 0.0001) { toast('La grabación está en silencio. Comprueba el micrófono y vuelve a grabar.'); return; }
+  if (peak < 0.0001) { toast('silentRecording'); return; }
   if (peak < 0.25) for (let i = 0; i < n; i++) samples[i] *= 0.7 / peak;
-  const time = new Date().toLocaleTimeString('es', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
   try {
-    await setAudio(buffer, 'Grabación ' + time, peak < 0.25 ? 'volumen realzado' : '');
+    await setAudio(buffer, {kind: 'recording', date: new Date(), boosted: peak < 0.25});
     if (autoplay && epoch === REC.epoch && !document.hidden) play();
   } catch (error) {
     busy(false);
-    toast('No se ha podido analizar la grabación.');
+    toast('recordingError');
   }
 }
 function background() {
@@ -218,10 +247,10 @@ async function loadDemo() {
   try {
     const signal = DSP.synthDemo(), buffer = makeBuffer(1, signal.length, DSP.FS);
     buffer.getChannelData(0).set(signal);
-    await setAudio(buffer, 'Demo de vocales', 'a · i · u · e · o y sonidos nasales');
+    await setAudio(buffer, {kind: 'demo'});
   } catch (error) {
     busy(false);
-    toast('No se ha podido cargar la demo.');
+    toast('demoError');
   }
 }
 
@@ -513,8 +542,18 @@ function markCamera(name) {
   for (const b of $$('[data-cam]')) b.setAttribute('aria-pressed', b.dataset.cam === name);
 }
 function setCam(name) { markCamera(name); const c = CAMS[name]; goal.yaw = c.yaw; goal.pitch = c.pitch; goal.dist = c.dist; goal.t = c.t.slice(); }
-const LABELS = [['Labios', 0, -6.9, 10.3], ['Lengua', 0, -9.3, 5.2], ['Paladar', 0, -5.3, 7.4], ['Velo', 0, -6.2, 2.4], ['Cavidad nasal', 0, -2.6, 5.6], ['Faringe', 0, -11.2, 0.5], ['Pliegues vocales', 0, -15, 1.9], ['Tráquea', 0, -20.5, 1.9]];
-function buildLabels() { const box = $('#labels'); box.innerHTML = ''; for (const l of LABELS) { const d = document.createElement('div'); d.className = 'lbl'; d.innerHTML = '<i></i><span>' + l[0] + '</span>'; box.appendChild(d); l[4] = d; } }
+const LABELS = [['lips', 0, -6.9, 10.3], ['tongue', 0, -9.3, 5.2], ['palate', 0, -5.3, 7.4], ['velum', 0, -6.2, 2.4], ['nasalCavity', 0, -2.6, 5.6], ['pharynx', 0, -11.2, 0.5], ['vocalFolds', 0, -15, 1.9], ['trachea', 0, -20.5, 1.9]];
+function buildLabels() {
+  const box = $('#labels');
+  for (const label of LABELS) {
+    const node = document.createElement('div'), caption = document.createElement('span');
+    node.className = 'lbl';
+    caption.dataset.i18n = label[0];
+    node.append(document.createElement('i'), caption);
+    box.appendChild(node);
+    label[4] = node;
+  }
+}
 
 /* ---------- frame render ---------- */
 function renderGL(dt, time) {
@@ -632,10 +671,10 @@ function drawLayer(w, h, dpr) {
   g.strokeStyle = TH.line; g.lineWidth = 1; g.beginPath(); g.moveTo(0, hw + 0.5); g.lineTo(w, hw + 0.5); g.stroke();
   g.font = TH.mono; g.fillStyle = TH.dim; g.textBaseline = 'top';
   const steps = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5]; let st = steps.find(s => span / s <= w / 70) || 5;
-  for (let t = Math.ceil(S.v0 / st) * st; t < S.v1; t += st) { const x = t2x(t); g.fillStyle = alpha(TH.dimN, 0.35); g.fillRect(x, 0, 1, 5); g.fillStyle = TH.dim; g.fillText(t.toFixed(st < 0.1 ? 2 : st < 1 ? 1 : 0) + ' s', x + 3, 2); }
+  for (let t = Math.ceil(S.v0 / st) * st; t < S.v1; t += st) { const x = t2x(t); g.fillStyle = alpha(TH.dimN, 0.35); g.fillRect(x, 0, 1, 5); g.fillStyle = TH.dim; g.fillText(number(t, st < 0.1 ? 2 : st < 1 ? 1 : 0) + ' s', x + 3, 2); }
   const lab = (txt, y, col, right) => { g.font = TH.mono; const tw = g.measureText(txt).width + 6, x = right ? w - tw - 3 : 3; g.fillStyle = alpha(TH.stageN, 0.72); g.fillRect(x, y - 1, tw, 13); g.fillStyle = col; g.fillText(txt, x + 3, y + 1); };
   for (const kz of [2, 4]) { const y = hw + hs * (1 - kz * 1000 / FMAX_SG); g.fillStyle = alpha(TH.dimN, 0.25); g.fillRect(0, y, w, 1); lab(kz + ' kHz', y + 2, TH.ink); }
-  lab('F0 50–400 Hz', hw + 3, TH.source, true); lab('formantes', hw + 17, TH.hot, true); lab('onda · sombreado: sonoro · franja: nasal', hw - 21, TH.dim, true);
+  lab('F0 50–400 Hz', hw + 3, TH.source, true); lab(text('formants'), hw + 17, TH.hot, true); lab(text('waveformKey'), hw - 21, TH.dim, true);
 }
 function drawTimeline(t) {
   const { g, w, h, ch, dpr } = fit(cT); if (!w) return;
@@ -692,9 +731,9 @@ function drawGlottis() {
   gr = g.createRadialGradient(cx, cy, R * 0.6, cx, cy, R); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.5)'); g.fillStyle = gr; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
   g.restore();
   g.strokeStyle = TH.line; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, R + 0.5, 0, TAU); g.stroke();
-  g.font = TH.mono; g.fillStyle = TH.dim; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText('anterior', cx + R + 8, cy - R * 0.66); g.fillText('posterior', cx + R + 8, cy + R * 0.62);
-  g.textAlign = 'right'; g.fillStyle = cur.voiced ? TH.source : TH.dim; g.fillText(cur.voiced ? 'vibración' : D.abd > 0.65 ? 'respiración' : 'ruido', cx - R - 8, cy - 7);
-  g.fillStyle = TH.dim; g.fillText(cur.voiced ? Math.round(cur.f0) + ' ciclos/s' : 'sin vibración', cx - R - 8, cy + 7);
+  g.font = TH.mono; g.fillStyle = TH.dim; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(text('anterior'), cx + R + 8, cy - R * 0.66); g.fillText(text('posterior'), cx + R + 8, cy + R * 0.62);
+  g.textAlign = 'right'; g.fillStyle = cur.voiced ? TH.source : TH.dim; g.fillText(text(cur.voiced ? 'vibrating' : D.abd > 0.65 ? 'breathing' : 'noise'), cx - R - 8, cy - 7);
+  g.fillStyle = TH.dim; g.fillText(cur.voiced ? text('cycles', {count: Math.round(cur.f0)}) : text('noVibration'), cx - R - 8, cy + 7);
   // one cycle of glottal area
   const sy = h - stripH, L = 8, pw = w - 16, M = 72; g.fillStyle = alpha(TH.dimN, 0.25); g.fillRect(L, h - 6, pw, 1);
   g.beginPath(); let mx = 1e-6; const vals = [];
@@ -702,7 +741,7 @@ function drawGlottis() {
   mx = Math.max(0.35, ...vals);
   g.moveTo(L, h - 6); for (let i = 0; i <= M; i++) g.lineTo(L + i / M * pw, h - 6 - vals[i] / mx * (stripH - 16)); g.lineTo(L + pw, h - 6); g.closePath(); g.fillStyle = alpha(TH.sourceN, 0.22); g.fill(); g.strokeStyle = TH.source; g.lineWidth = 1.5; g.stroke();
   const px = L + D.phase / TAU * pw; g.fillStyle = TH.accent; g.fillRect(px - 1, sy + 6, 2, stripH - 12);
-  g.fillStyle = TH.dim; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText('apertura glótica en un ciclo', L, sy - 2);
+  g.fillStyle = TH.dim; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(text('glottalCycle'), L, sy - 2);
 }
 
 /* --- tube model + vowel space --- */
@@ -714,8 +753,8 @@ function drawArea() {
   g.fillStyle = alpha(TH.dimN, 0.3); for (let j = 0; j <= 16; j++) g.fillRect(L + j / 16 * pw, mid - 2, 1, 4);
   let mn = 1e9, mi = 0; for (let j = 1; j < 15; j++) if (D.area[j] < mn) { mn = D.area[j]; mi = j; }
   if (mn < 1.1 && D.lev > 0.1) { const x = L + (1 - mi / 15) * pw; g.fillStyle = TH.hot; g.beginPath(); g.moveTo(x - 4, 2); g.lineTo(x + 4, 2); g.lineTo(x, 8); g.fill(); }
-  g.font = TH.mono; g.fillStyle = TH.dim; g.textBaseline = 'bottom'; g.textAlign = 'left'; g.fillText('glotis', L, h - 1); g.textAlign = 'right'; g.fillText('labios', L + pw, h - 1); g.textAlign = 'center'; g.fillText('17.5 cm', L + pw / 2, h - 1);
-  if (D.nas > 0.4) { g.fillStyle = TH.tract; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText('cierre nasal estimado', L, 1); }
+  g.font = TH.mono; g.fillStyle = TH.dim; g.textBaseline = 'bottom'; g.textAlign = 'left'; g.fillText(text('glottis'), L, h - 1); g.textAlign = 'right'; g.fillText(text('lips'), L + pw, h - 1); g.textAlign = 'center'; g.fillText(number(17.5, 1) + ' cm', L + pw / 2, h - 1);
+  if (D.nas > 0.4) { g.fillStyle = TH.tract; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(text('nasalClosure'), L, 1); }
 }
 function drawVowel() {
   const { g, w, h } = fit($('#cVow')), A = S.A; g.clearRect(0, 0, w, h); if (!w) return;
@@ -729,21 +768,29 @@ function drawVowel() {
 /* --- HUD --- */
 const NOTE = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'], hudCache = {};
 function setTxt(id, html) { if (hudCache[id] !== html) { hudCache[id] = html; $(id).innerHTML = html; } }
-function drawHud(t) {
+function updatePosition(t) {
   const position = t.toFixed(3);
-  if (hudCache['#tNow'] !== position) $('#lanes').setAttribute('aria-valuenow', position);
-  setTxt('#tNow', position);
+  if (hudCache.position !== position) {
+    hudCache.position = position;
+    const display = number(t, 3);
+    $('#lanes').setAttribute('aria-valuenow', position);
+    $('#lanes').setAttribute('aria-valuetext', display + ' s');
+    setTxt('#tNow', display);
+  }
+}
+function drawHud(t) {
+  updatePosition(t);
   const speech = cur.level > -42, chip = $('#chip'), st = cur.nasal > 0.5 ? 'nasal' : cur.voiced ? 'voiced' : speech ? 'unvoiced' : '';
-  if (hudCache.st !== st) { hudCache.st = st; chip.className = 'chip ' + st; chip.textContent = st === 'nasal' ? 'Sonoro · nasal' : cur.voiced ? 'Sonoro' : speech ? 'Ruido sordo' : 'Silencio'; }
+  if (hudCache.st !== st) { hudCache.st = st; chip.className = 'chip ' + st; chip.textContent = text(st === 'nasal' ? 'voicedNasal' : st || 'silence'); }
   if (cur.voiced && cur.f0 > 0) { const m = Math.round(69 + 12 * Math.log2(cur.f0 / 440)); setTxt('#rF0', Math.round(cur.f0) + '<small>Hz · ' + NOTE[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1) + '</small>'); } else setTxt('#rF0', '–');
   for (let j = 0; j < 3; j++) setTxt('#rF' + (j + 1), speech && cur.F[j] ? Math.round(cur.F[j] / 10) * 10 + '<small>Hz</small>' : '–');
-  setTxt('#rLv', cur.level > -100 ? Math.round(cur.level) + '<small>dB rel. al pico</small>' : '–');
-  setTxt('#rNa', cur.nasal > 0.5 ? 'sí<small>índice ' + Math.round(cur.nasal * 100) + '</small>' : cur.level > -42 ? 'no' : '–');
+  setTxt('#rLv', cur.level > -100 ? Math.round(cur.level) + '<small>' + text('relativeDb') + '</small>' : '–');
+  setTxt('#rNa', cur.nasal > 0.5 ? text('yes') + '<small>' + text('index', {value: Math.round(cur.nasal * 100)}) + '</small>' : cur.level > -42 ? text('no') : '–');
   { let mn = 1e9, mi = 0; for (let j = 0; j < 13; j++) if (D.area[j] < mn) { mn = D.area[j]; mi = j; }
-    setTxt('#rCo', cur.level > -42 ? REGION(mi) + '<small>' + (mn < 0.08 ? 'cerrado' : mn.toFixed(1) + ' cm²') + (cur.nasal > 0.5 ? ' · estimado' : '') + '</small>' : '–'); }
+    setTxt('#rCo', cur.level > -42 ? text(REGION(mi)) + '<small>' + (mn < 0.08 ? text('closed') : number(mn, 1) + ' cm²') + (cur.nasal > 0.5 ? ' · ' + text('estimated') : '') + '</small>' : '–'); }
   let vw = '';
-  if (cur.nasal > 0.5) vw = 'nasal<small>' + PLACE_NAME[D.pl] + ' (' + Math.round(D.plc * 100) + '% de confianza)</small>';
-  else if (cur.voiced && cur.F[0] > 150 && cur.F[1] > 500) { let best = 1e9, bi = 0; VOWELS.forEach((v, i) => { const d = Math.hypot(Math.log(cur.F[0] / v[1]) * 1.3, Math.log(cur.F[1] / v[2])); if (d < best) { best = d; bi = i; } }); vw = '/' + VOWELS[bi][0] + '/<small>vocal próxima</small>'; }
+  if (cur.nasal > 0.5) vw = text('nasal') + '<small>' + text(PLACE_NAME[D.pl]) + ' (' + text('confidence', {value: Math.round(D.plc * 100)}) + ')</small>';
+  else if (cur.voiced && cur.F[0] > 150 && cur.F[1] > 500) { let best = 1e9, bi = 0; VOWELS.forEach((v, i) => { const d = Math.hypot(Math.log(cur.F[0] / v[1]) * 1.3, Math.log(cur.F[1] / v[2])); if (d < best) { best = d; bi = i; } }); vw = '/' + VOWELS[bi][0] + '/<small>' + text('nearestVowel') + '</small>'; }
   setTxt('#rVow', vw);
 }
 
@@ -891,7 +938,29 @@ function bindCamera() {
   glc.addEventListener('dblclick', () => setCam('head'));
 }
 
+function renderLanguage() {
+  LabI18n.applyDocument();
+  renderAudioInfo();
+  setIcon();
+  recUI();
+  if (loading) $('#busyTxt').textContent = text(busyKey, busyParams);
+  if (toastKey) $('#toast').textContent = text(toastKey);
+  delete hudCache.st;
+  delete hudCache.position;
+  S.dirty = true;
+  drawHud(clamp(now(), 0, S.dur));
+}
 function bind() {
+  $('#language').onchange = event => {
+    LabI18n.choose(event.target.value);
+    renderLanguage();
+  };
+  function refreshLanguage() {
+    LabI18n.refresh();
+    renderLanguage();
+  }
+  addEventListener('languagechange', refreshLanguage);
+  addEventListener('lab-language', refreshLanguage);
   $('#btnOpen').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
   $('#btnDemo').onclick = () => { if (REC.on) return; loadDemo(); };
@@ -899,7 +968,7 @@ function bind() {
   $('#btnPlay').onclick = () => { if (REC.on) return; S.playing ? pause() : play(); };
   $('#btnLoop').onclick = e => { S.loop = !S.loop; e.currentTarget.setAttribute('aria-pressed', S.loop); };
   $('#btnLabels').onclick = e => { S.labels = !S.labels; e.currentTarget.setAttribute('aria-pressed', S.labels); };
-const help = $('#help');
+  const help = $('#help');
   $('#btnHelp').onclick = () => help.showModal();
   $('#btnHelpClose').onclick = event => { event.preventDefault(); help.close(); };
   help.onclick = event => {
@@ -934,7 +1003,7 @@ const help = $('#help');
   bindTimeline();
   bindCamera();
   addEventListener('keydown', event => {
-    if (event.defaultPrevented || $('#help').open || event.ctrlKey || event.metaKey || event.altKey || event.target.tagName === 'INPUT') return;
+    if (event.defaultPrevented || $('#help').open || event.ctrlKey || event.metaKey || event.altKey || ['INPUT', 'SELECT', 'OPTION'].includes(event.target.tagName)) return;
     if (event.code === 'KeyR') { if (!event.repeat) $('#btnRec').click(); return; }
     if (REC.on || REC.pending || loading) return;
     if (event.code === 'Space' && event.target.tagName !== 'BUTTON') {
@@ -963,7 +1032,7 @@ try {
   const theme = localStorage.getItem('theme');
   if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
 } catch (error) {}
-readTheme(); bind(); buildLabels();
+readTheme(); bind(); buildLabels(); renderLanguage();
 if (gl) {
   try { initGL(); buildHead(); buildNasal(); tube = makeGrid(NS + 1, NTR + NT, true, true); foldL = makeGrid(FOLD.NC, FOLD.NL, false, true); foldR = makeGrid(FOLD.NC, FOLD.NL, false, true); velum = makeGrid(VEL.NU, VEL.NV, false, true); tongue = makeGrid(TG.NC + 1, TG.i1 - TG.i0 + 1, true, true); initParts(); glOK = true; }
   catch (e) { console.error(e); }

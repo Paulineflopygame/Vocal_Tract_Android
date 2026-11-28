@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -35,6 +36,7 @@ public final class LabActivity extends Activity {
     private static final int MICROPHONE = 2;
 
     private WebView lab;
+    private LabLanguages languages;
     private PermissionRequest microphone;
     private boolean permissionDialogOpen;
     private ValueCallback<Uri[]> fileSelection;
@@ -58,6 +60,7 @@ public final class LabActivity extends Activity {
             content.setFitsSystemWindows(true);
         }
 
+        languages = new LabLanguages(this);
         lab = new WebView(this);
         lab.setId(R.id.lab);
         lab.setBackgroundColor(Color.rgb(18, 38, 35));
@@ -86,6 +89,8 @@ public final class LabActivity extends Activity {
                 return true; // All lab controls operate within the packaged page.
             }
         });
+        // Only the packaged page is loaded. Navigation and external subresources are blocked.
+        lab.addJavascriptInterface(languages, "LabLanguages");
         lab.setWebChromeClient(new LabChromeClient());
         content.addView(lab);
         setContentView(content);
@@ -94,6 +99,14 @@ public final class LabActivity extends Activity {
                     android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
         }
         lab.loadUrl(START_URL);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (lab != null) {
+            lab.evaluateJavascript("window.dispatchEvent(new Event('lab-language'))", null);
+        }
     }
 
     private final class LabChromeClient extends WebChromeClient {
@@ -108,7 +121,7 @@ public final class LabActivity extends Activity {
                 startActivityForResult(intent, PICK_AUDIO);
             } catch (ActivityNotFoundException e) {
                 finishFileSelection(null);
-                Toast.makeText(LabActivity.this, R.string.no_picker, Toast.LENGTH_LONG).show();
+                Toast.makeText(LabActivity.this, languages.localizedText(R.string.no_picker), Toast.LENGTH_LONG).show();
             }
             return true;
         }

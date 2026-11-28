@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">TractoLab</string>
-    <string name="no_picker">No se encontró un selector de archivos de audio.</string>
+    <string name="app_name" translatable="false">TractoLab</string>
+    <string name="no_picker">No audio file picker is available.</string>
 </resources>

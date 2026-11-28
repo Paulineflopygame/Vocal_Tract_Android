@@ -1,8 +1,12 @@
 # TractoLab para Android
 
+[English](README.en.md) · Español
+
 Graba una vocal, abre un archivo o reproduce la demo para ver cómo cambian el tono, los formantes y el modelo tridimensional del tracto vocal. La app incluye el motor de Vocal Tract Lab y funciona sin conexión. El audio se mantiene en memoria mientras la sesión está abierta.
 
 ## Uso
+
+La interfaz usa el idioma del dispositivo al iniciarse. Toca el globo **ES** o **EN** de la barra superior y elige **Español**, **English** o **Idioma del dispositivo**. El cambio conserva el audio, la posición y la vista. En Android 13 y versiones posteriores también puedes elegir el idioma en los ajustes de la aplicación. Si el teléfono no usa ninguno de los dos idiomas, se muestra en inglés.
 
 - **Grabar** solicita el permiso de micrófono al pulsarlo. La captura termina al pulsar **Parar**, al salir de la app o al alcanzar 20 segundos. Una toma lo bastante larga se analiza al terminar.
 - **Abrir audio** usa el selector de archivos de Android. Admite WAV, MP3, M4A, OGG y FLAC según los códecs de Android System WebView. En archivos largos se analizan los primeros 20 segundos.
@@ -27,4 +31,4 @@ El APK se genera en `app/build/outputs/apk/debug/app-debug.apk`. Las pruebas del
 
 ## Origen y licencia
 
-La síntesis, el procesado de señal, los pesos del detector nasal y el renderizado proceden de Chiranjeevi Sagi. La adaptación añade la integración con Android, la interfaz en español y los controles táctiles. El motor de análisis y sus pesos se incluyen dentro del APK. [Versión original utilizada](https://github.com/chiranjeevi-sagi/vocal-tract-lab/tree/e46e3bca0383676f8e76a459cda023e514e04a70) · [Licencia MIT](LICENSE)
+La síntesis, el procesado de señal, los pesos del detector nasal y el renderizado proceden de Chiranjeevi Sagi. La adaptación añade la integración con Android, la interfaz en español e inglés y los controles táctiles. El motor de análisis y sus pesos se incluyen dentro del APK. [Versión original utilizada](https://github.com/chiranjeevi-sagi/vocal-tract-lab/tree/e46e3bca0383676f8e76a459cda023e514e04a70) · [Licencia MIT](LICENSE)
