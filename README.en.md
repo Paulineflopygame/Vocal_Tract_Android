@@ -26,10 +26,19 @@ Open the project in Android Studio or use the Gradle wrapper. Builds use JDK 17,
 | Task | Linux or macOS | Windows PowerShell |
 | --- | --- | --- |
 | Build a debug APK | `./gradlew assembleDebug` | `.\gradlew.bat assembleDebug` |
+| Build the unsigned release app bundle | `./gradlew :app:bundleRelease` | `.\gradlew.bat :app:bundleRelease` |
 | Install on a connected device | `./gradlew installDebug` | `.\gradlew.bat installDebug` |
 | Run Android tests | `./gradlew connectedDebugAndroidTest` | `.\gradlew.bat connectedDebugAndroidTest` |
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. Run the signal-processing tests with `node --test tests/signal.test.cjs` (Node.js 20+). The Android workflow also builds the APK and runs the tests in an emulator.
+
+## Test through Google Play
+
+1. Open a successful [Android workflow run](https://github.com/Paulineflopygame/Vocal_Tract_Android/actions/workflows/android.yml). Under **Artifacts**, download **TractoLab-Google-Play** and extract the ZIP on Windows.
+2. With JDK 17 or 21 installed, double-click `Sign-TractoLab.cmd`. On the first upload, choose a password and back up `%USERPROFILE%\.tractolab\play-upload.p12`. If you already registered an upload key for TractoLab, use the existing keystore and alias as described in the [signing guide](google-play/README.md).
+3. In Play Console, open **TractoLab → Testing → Internal testing → Create new release** and upload **`TractoLab-for-Play.aab`** from the extracted folder.
+
+For a local build, Gradle writes the unsigned bundle to `app/build/outputs/bundle/release/app-release.aab`. The [signing guide](google-play/README.md) also covers local builds, macOS/Linux and automated signing in GitHub Actions.
 
 ## Credits
 

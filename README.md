@@ -24,10 +24,19 @@ Abre el proyecto con Android Studio o usa el wrapper incluido. Requiere JDK 17, 
 | Operación | Linux o macOS | Windows (PowerShell) |
 | --- | --- | --- |
 | Compilar el APK de prueba | `./gradlew assembleDebug` | `.\gradlew.bat assembleDebug` |
+| Compilar el app bundle de publicación sin firmar | `./gradlew :app:bundleRelease` | `.\gradlew.bat :app:bundleRelease` |
 | Instalar en un dispositivo conectado | `./gradlew installDebug` | `.\gradlew.bat installDebug` |
 | Probar en un dispositivo o emulador | `./gradlew connectedDebugAndroidTest` | `.\gradlew.bat connectedDebugAndroidTest` |
 
 El APK se genera en `app/build/outputs/apk/debug/app-debug.apk`. Las pruebas del motor se ejecutan con `node --test tests/signal.test.cjs` (Node.js 20 o posterior). El flujo **Android** de GitHub Actions compila el APK y ejecuta pruebas en un emulador.
+
+## Probar con Google Play
+
+1. Abre una [ejecución correcta del flujo Android](https://github.com/Paulineflopygame/Vocal_Tract_Android/actions/workflows/android.yml). En **Artifacts**, descarga **TractoLab-Google-Play** y extrae el ZIP en Windows.
+2. Con un JDK 17 o 21 instalado, haz doble clic en `Sign-TractoLab.cmd`. En la primera subida, elige una contraseña y guarda una copia privada de `%USERPROFILE%\.tractolab\play-upload.p12`. Si ya registraste una clave de subida para TractoLab, utiliza ese almacén y su alias como indica la [guía de firma](google-play/README.md).
+3. En Play Console, abre **TractoLab → Pruebas → Pruebas internas → Crear versión** y sube **`TractoLab-for-Play.aab`** desde la carpeta extraída.
+
+Al compilar en tu equipo, Gradle escribe el bundle sin firmar en `app/build/outputs/bundle/release/app-release.aab`. La [guía de firma](google-play/README.md) también cubre la compilación local, macOS/Linux y la firma automática en GitHub Actions.
 
 ## Origen y licencia
 

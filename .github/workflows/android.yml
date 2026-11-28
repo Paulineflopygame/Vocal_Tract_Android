@@ -1,5 +1,13 @@
 name: Android
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      sign_for_play:
+        description: Sign with the configured Google Play upload key (main only)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -16,11 +24,29 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
       - run: node --test tests/signal.test.cjs
-      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+      - run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:bundleRelease --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: TractoLab-Android
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Validate the release bundle and prepare the signing kit
+        run: |
+          bundle=app/build/outputs/bundle/release/app-release.aab
+          bundletool="$RUNNER_TEMP/bundletool.jar"
+          curl --fail --silent --show-error --location --retry 3 --output "$bundletool" \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $bundletool" | sha256sum --check
+          java -jar "$bundletool" validate --bundle="$bundle"
+          kit="$RUNNER_TEMP/play-kit"
+          mkdir "$kit"
+          cp "$bundle" "$kit/TractoLab-unsigned.aab"
+          cp google-play/Sign-TractoLab.cmd google-play/README.md "$kit/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TractoLab-Google-Play
+          path: ${{ runner.temp }}/play-kit/
+          if-no-files-found: error
       - name: Permitir aceleración al emulador
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -33,3 +59,58 @@ jobs:
           target: default
           disable-animations: true
           script: ./gradlew :app:connectedDebugAndroidTest --console=plain
+
+  windows-signing:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: TractoLab-Google-Play
+          path: kit
+      - name: Test first-time signing and reuse on Windows
+        shell: pwsh
+        env:
+          TRACTOLAB_STORE_PASSWORD: disposable-ci-test-password
+        run: |
+          $testKit = Join-Path $env:RUNNER_TEMP 'TractoLab signing test'
+          Copy-Item -Recurse -LiteralPath kit -Destination $testKit
+          $signer = Join-Path $testKit 'Sign-TractoLab.cmd'
+          & $signer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $store = Join-Path $env:USERPROFILE '.tractolab/play-upload.p12'
+          $firstHash = (Get-FileHash -LiteralPath $store).Hash
+          & $signer $store upload
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash -LiteralPath $store).Hash -ne $firstHash) { throw 'Upload key changed during reuse.' }
+      - name: Sign the Play upload with the repository key
+        id: sign
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.sign_for_play
+        shell: pwsh
+        env:
+          PLAY_UPLOAD_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          TRACTOLAB_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          TRACTOLAB_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if (!$env:PLAY_UPLOAD_KEYSTORE_BASE64 -or !$env:PLAY_UPLOAD_KEY_ALIAS -or !$env:TRACTOLAB_STORE_PASSWORD) {
+            throw 'Set PLAY_UPLOAD_KEYSTORE_BASE64, PLAY_UPLOAD_KEY_ALIAS and PLAY_UPLOAD_STORE_PASSWORD in repository Actions secrets.'
+          }
+          $store = Join-Path $env:RUNNER_TEMP 'play-upload.keystore'
+          try {
+            [IO.File]::WriteAllBytes($store, [Convert]::FromBase64String($env:PLAY_UPLOAD_KEYSTORE_BASE64))
+            & .\kit\Sign-TractoLab.cmd $store $env:PLAY_UPLOAD_KEY_ALIAS
+            if ($LASTEXITCODE -ne 0) { throw 'Release signing failed.' }
+          } finally {
+            Remove-Item -LiteralPath $store -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outcome == 'success'
+        with:
+          name: TractoLab-Google-Play-Signed
+          path: kit/TractoLab-for-Play.aab
+          if-no-files-found: error
