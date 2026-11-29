@@ -293,7 +293,8 @@ const DSP = (() => {
     o: [0.8, 1.2, 4, 6.5, 7.5, 6.5, 4.5, 2.5, 1.2, 0.8, 0.8, 1.2, 2, 3, 3, 2],
     x: [2.6, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2.6, 2.2, 1.8],
     m: [0.004, 0.4, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2.6, 2.2, 1.8],   // lips closed
-    n: [1.5, 1.5, 0.5, 0.004, 0.5, 2, 3, 3, 3, 3, 3, 3, 3, 2.6, 2.2, 1.8] // tongue tip closed
+    n: [1.5, 1.5, 0.5, 0.004, 0.5, 2, 3, 3, 3, 3, 3, 3, 3, 2.6, 2.2, 1.8], // tongue tip closed
+    ng: [1.5, 2, 2.5, 2.2, 1.8, 0.9, 0.3, 0.004, 0.5, 2, 2.7, 3, 3, 2.6, 2.2, 1.8] // tongue back closed
   };
   const NASAL_TUBE = [1.6, 1.6, 2.5, 4, 5, 5, 4.5, 3.5, 2.5, 1.5, 0.8, 0.6]; // velum port -> nostrils
   function synthDemo() {
@@ -304,6 +305,10 @@ const DSP = (() => {
       [0.10, 'a', 1, 0, 150, 0], [0.42, 'a', 1, 0, 170, 0], [0.30, 'n', 1, 0, 150, 1], [0.42, 'a', 1, 0, 140, 0],
       [0.30, 'n', 1, 0, 128, 1], [0.42, 'e', 1, 0, 122, 0], [0.30, 'm', 1, 0, 108, 1], [0.40, 'x', 1, 0, 98, 0], [0.28, 'x', 0, 0, 92, 0]
     ];
+    return synthesize(seg, 12345);
+  }
+
+  function synthesize(seg, seed) {
     const NG = 0.7, NA = 0.045, NDIR = 0.15; // nasal murmur level, wall absorption and direct-path mix, set so the murmurs resemble real ones
     const CD = 0.08; // closing phase of the glottal pulse, as a fraction of the period
     const N = 16, NN = NASAL_TUBE.length, JV = 8, SR2 = 32000, WL = 0.9955; // WL: wall loss per section, widens formants by about 45 Hz   // velum junction between sections 7 and 8 (from the glottis)
@@ -311,10 +316,10 @@ const DSP = (() => {
     const T = Math.floor(total * SR2), y = new Float32Array(T >> 1);
     const cen = []; let acc = 0; for (const s of seg) { cen.push(acc + s[0] / 2); acc += s[0]; }
     const logT = {}; for (const k in VOWEL_TUBES) logT[k] = VOWEL_TUBES[k].map(Math.log);
-    const GAIN = { a: 3.2, i: 1.5, u: 0.45, e: 1.7, o: 0.8, x: 1.6, m: NG, n: NG }; let gn = 1;
+    const GAIN = { a: 3.2, i: 1.5, u: 0.45, e: 1.7, o: 0.8, x: 1.6, m: NG, n: NG, ng: NG }; let gn = 1;
     const A = new Float64Array(N), f = new Float64Array(N), b = new Float64Array(N), fo = new Float64Array(N), bo = new Float64Array(N);
     const An = new Float64Array(NN), nf = new Float64Array(NN), nb = new Float64Array(NN), nfo = new Float64Array(NN), nbo = new Float64Array(NN);
-    let ph = 0, prev = 0, last = 0, n1 = 0, n2 = 0, seed = 12345, si = 0, v = 0, fr = 0, f0 = 118, vel = 0, nlp = 0, nlp2 = 0, oralGate = 1;
+    let ph = 0, prev = 0, last = 0, n1 = 0, n2 = 0, si = 0, v = 0, fr = 0, f0 = 118, vel = 0, nlp = 0, nlp2 = 0, oralGate = 1;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296 - 0.5; };
     const ease = (u, w) => { u = Math.min(1, Math.max(0, (u - 0.5) / w + 0.5)); return u * u * (3 - 2 * u); };
     const Cn = -Math.exp(-2 * Math.PI * 1800 / FS), Bn = 2 * Math.exp(-Math.PI * 1800 / FS) * Math.cos(2 * Math.PI * 5500 / FS);
@@ -328,7 +333,7 @@ const DSP = (() => {
         vel = seg[si][5] + (seg[j][5] - seg[si][5]) * uc;
         gn = GAIN[seg[si][1]] + (GAIN[seg[j][1]] - GAIN[seg[si][1]]) * ua;
         f0 = (seg[si][4] + (seg[j][4] - seg[si][4]) * ua) * (1 + 0.012 * Math.sin(2 * Math.PI * 5.2 * ts));
-        oralGate = 1; for (let m = N - 6; m < N; m++) oralGate = Math.min(oralGate, A[m] * 2); // a closure anywhere in the front of the mouth silences the lips
+        oralGate = 1; for (let m = 0; m < N; m++) oralGate = Math.min(oralGate, A[m] * 2); // a closure anywhere in the front of the mouth silences the lips
         for (let m = 0; m < NN; m++) An[m] = m < 2 ? Math.max(1e-4, NASAL_TUBE[m] * vel) : NASAL_TUBE[m];
       }
       ph += f0 / SR2; if (ph >= 1) ph -= 1;
@@ -365,6 +370,6 @@ const DSP = (() => {
     return y;
   }
 
-  return { NFEAT, NBAND, nasalFeatures, nasalNet, setNasalWeights, FS, HOP, WIN, NFFT, NB, ORDER, fft, resample, levinson, areasFromK, analyze, synthDemo };
+  return { NFEAT, NBAND, nasalFeatures, nasalNet, setNasalWeights, FS, HOP, WIN, NFFT, NB, ORDER, fft, resample, levinson, areasFromK, analyze, synthDemo, synthesize };
 })();
 if (typeof module !== 'undefined') module.exports = DSP;

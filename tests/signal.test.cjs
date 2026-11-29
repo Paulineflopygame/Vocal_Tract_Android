@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const assets = path.join(__dirname, '../app/src/main/assets');
 const context = vm.createContext({ setTimeout });
-for (const file of ['dsp.js', 'nasal-weights.js']) {
+for (const file of ['dsp.js', 'nasal-model.js']) {
   vm.runInContext(readFileSync(path.join(assets, file), 'utf8'), context, { filename: file });
 }
 const dsp = vm.runInContext('DSP', context);

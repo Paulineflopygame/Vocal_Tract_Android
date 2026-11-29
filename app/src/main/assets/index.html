@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="color-scheme" content="light dark">
   <title>TractoLab</title>
   <link rel="stylesheet" href="lab.css">
   <script src="dsp.js" defer></script>
-  <script src="nasal-weights.js" defer></script>
+  <script src="nasal-model.js" defer></script>
   <script src="i18n.js" defer></script>
   <script src="lab.js" defer></script>
 </head>
@@ -36,6 +36,7 @@
         <button class="primary" id="btnRec" type="button" aria-pressed="false"><i class="dot"></i><span id="recTxt" data-i18n="record"></span></button>
         <button id="btnOpen" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h9a1 1 0 0 1 1 1l-2 8H4L2 7z"/></svg><span data-i18n="openAudio"></span></button>
         <input type="file" id="fileIn" accept="audio/*,.wav,.mp3,.m4a,.ogg,.flac,.aac,.opus" hidden>
+        <button id="btnTakes" type="button" data-i18n="takes"></button>
         <button id="btnDemo" type="button" data-i18n="demo"></button>
       </div>
     </section>
@@ -94,6 +95,12 @@
       </aside>
     </main>
   </div>
+  <dialog id="takes" aria-labelledby="takesTitle">
+    <header><h2 id="takesTitle" data-i18n="takes"></h2><button class="square" id="closeTakes" type="button" data-i18n-aria="closeTakes">×</button></header>
+    <p id="takesLocation"></p>
+    <p id="takesStatus" role="status"></p>
+    <ul id="takeList"></ul>
+  </dialog>
   <dialog id="help" aria-labelledby="helpTitle">
     <form method="dialog"><header><h2 id="helpTitle" data-i18n="guideTitle"></h2><button class="square" id="btnHelpClose" data-i18n-aria="closeGuide" type="submit">×</button></header></form>
     <h3 data-i18n="explore"></h3>
@@ -109,6 +116,7 @@
     <p data-i18n="guideKeys"></p>
     <h3 data-i18n="credits"></h3>
     <p data-i18n="guideCredits"></p>
+    <details id="licences"><summary data-i18n="licences"></summary><pre id="licenceText"></pre></details>
   </dialog>
   <div class="drop" id="drop" data-i18n="dropAudio"></div>
   <div class="toast" id="toast" role="alert"></div>

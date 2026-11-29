@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name" translatable="false">TractoLab</string>
     <string name="no_picker">No audio file picker is available.</string>
+    <string name="recording_missing">This recording is no longer available.</string>
+    <string name="share_failed">Could not open the share sheet.</string>
+    <string name="copy_failed">Could not save the copy. Check the destination and available space.</string>
+    <string name="copy_saved">Copy saved.</string>
 </resources>
