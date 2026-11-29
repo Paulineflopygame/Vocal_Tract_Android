@@ -1,3 +1,7 @@
 <resources>
     <string name="no_picker">No se encontró un selector de archivos de audio.</string>
+    <string name="recording_missing">Esta grabación ya no está disponible.</string>
+    <string name="share_failed">No se ha podido abrir el menú para compartir.</string>
+    <string name="copy_failed">No se ha podido guardar la copia. Comprueba el destino y el espacio disponible.</string>
+    <string name="copy_saved">Copia guardada.</string>
 </resources>

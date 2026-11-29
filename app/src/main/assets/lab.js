@@ -72,7 +72,7 @@ let loading = false;
 function updateControls() {
   const locked = loading || REC.pending || REC.on;
   $('#btnRec').disabled = loading || REC.pending;
-  $('#btnDemo').disabled = $('#btnOpen').disabled = locked;
+  $('#btnDemo').disabled = $('#btnOpen').disabled = $('#btnTakes').disabled = locked;
   $('#btnPlay').disabled = !S.buffer || locked;
 }
 function busy(on, key, params) {
@@ -97,7 +97,7 @@ function renderAudioInfo() {
     note = text('demoNote');
   } else if (source.kind === 'recording') {
     const time = source.date.toLocaleTimeString(LabI18n.language, {hour:'2-digit', minute:'2-digit', second:'2-digit'});
-    name = text('recordingName', {time});
+    name = source.name || text('recordingName', {time});
     if (source.boosted) note = text('boosted');
   } else if (source.originalDuration > dur) {
     note = text('clipped', {duration: number(source.originalDuration, 1)});
@@ -140,106 +140,116 @@ async function loadFile(file) {
     await setAudio(buf, {kind: 'file', name: file.name, originalDuration});
   } catch (e) { busy(false); toast('unreadable'); }
 }
-/* ---------- microphone recording: raw samples, no compression, up to 20 s ---------- */
-const REC = { on: false, pending: false, epoch: 0, stream: null, proc: null, src: null,
-  mute: null, chunks: [], n: 0, sr: 0, timer: 0 };
+/* ---------- Android captures and saves the original PCM before analysis ---------- */
+const REC = {on: false, pending: false, timer: 0, started: 0, autoplay: false};
 function recUI() {
   const button = $('#btnRec');
   button.classList.toggle('rec', REC.on);
   button.setAttribute('aria-pressed', REC.on);
-  $('#recTxt').textContent = REC.on ? text('stopTimer', {time: number(REC.n / REC.sr, 1)}) : text('record');
+  const elapsed = Math.min(20, (performance.now() - REC.started) / 1000);
+  $('#recTxt').textContent = REC.on ? text('stopTimer', {time: number(elapsed, 1)}) : text('record');
   updateControls();
 }
-function releaseMicrophone() {
-  clearInterval(REC.timer);
-  if (REC.proc) REC.proc.onaudioprocess = null;
-  for (const node of [REC.src, REC.proc, REC.mute]) if (node) node.disconnect();
-  if (REC.stream) for (const track of REC.stream.getTracks()) {
-    track.onended = null;
-    track.stop();
-  }
-  REC.stream = REC.src = REC.proc = REC.mute = null;
-}
-async function recStart() {
+function recStart() {
   if (REC.on || REC.pending || loading) return;
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    toast('micUnsupported');
-    return;
-  }
+  if (!window.LabAudio) { toast('micUnsupported'); return; }
   pause();
   REC.pending = true;
+  REC.autoplay = true;
   $('#toast').classList.remove('on');
-  const epoch = REC.epoch;
   updateControls();
-  try {
-    const audio = ctx();
-    await audio.resume();
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
-    });
-    if (epoch !== REC.epoch || document.hidden) {
-      stream.getTracks().forEach(track => track.stop());
-      return;
-    }
-    REC.stream = stream;
-    REC.src = audio.createMediaStreamSource(stream);
-    REC.proc = audio.createScriptProcessor(4096, 1, 1);
-    REC.mute = audio.createGain();
-    REC.mute.gain.value = 0;
-    REC.n = 0; REC.sr = audio.sampleRate; REC.chunks = []; REC.on = true;
-    REC.proc.onaudioprocess = event => {
-      if (!REC.on) return;
-      const samples = event.inputBuffer.getChannelData(0);
-      REC.chunks.push(new Float32Array(samples));
-      REC.n += samples.length;
-      if (REC.n >= 20 * REC.sr) recStop();
-    };
-    stream.getAudioTracks()[0].onended = () => recStop(false);
-    REC.src.connect(REC.proc); REC.proc.connect(REC.mute); REC.mute.connect(audio.destination);
-    REC.timer = setInterval(recUI, 150);
-  } catch (error) {
-    REC.on = false;
-    releaseMicrophone();
-    if (epoch === REC.epoch) toast(error.name === 'NotAllowedError'
-      ? 'micDenied'
-      : 'micUnavailable');
-  } finally {
-    REC.pending = false;
-    recUI();
-  }
+  LabAudio.start();
 }
-async function recStop(autoplay = true) {
-  if (!REC.on) return;
-  REC.on = false;
-  releaseMicrophone();
-  const chunks = REC.chunks, sr = REC.sr, n = Math.min(REC.n, Math.floor(20 * sr)), epoch = REC.epoch;
-  REC.chunks = [];
-  recUI();
-  if (n < 0.3 * sr) { toast('tooShort'); return; }
-  const buffer = makeBuffer(1, n, sr), samples = buffer.getChannelData(0);
-  let offset = 0;
-  for (const chunk of chunks) {
-    const length = Math.min(chunk.length, n - offset);
-    samples.set(chunk.subarray(0, length), offset);
-    offset += length;
-    if (offset === n) break;
-  }
-  let peak = 0;
-  for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
-  if (peak < 0.0001) { toast('silentRecording'); return; }
-  if (peak < 0.25) for (let i = 0; i < n; i++) samples[i] *= 0.7 / peak;
+function recStop() {
+  if (!REC.on || REC.pending) return;
+  REC.pending = true;
+  updateControls();
+  LabAudio.stop();
+}
+
+async function openTake(take, justRecorded = false, warning = null) {
+  pause();
+  busy(true, 'opening', {name: take.name});
   try {
-    await setAudio(buffer, {kind: 'recording', date: new Date(), boosted: peak < 0.25});
-    if (autoplay && epoch === REC.epoch && !document.hidden) play();
+    const response = await fetch('/recordings/' + encodeURIComponent(take.id), {cache: 'no-store'});
+    if (!response.ok) throw new Error('Recording unavailable');
+    const data = await response.arrayBuffer();
+    // The recorder writes a 44-byte PCM header. Keep its sampling rate even on a 48 kHz playback device.
+    const header = new DataView(data);
+    let buffer;
+    if (data.byteLength >= 46 && header.getUint32(0) === 0x52494646 &&
+        header.getUint32(36) === 0x64617461 && header.getUint32(20, true) === 0x00010001 &&
+        header.getUint16(34, true) === 16 && header.getUint32(40, true) === data.byteLength - 44) {
+      const pcm = new Int16Array(data, 44);
+      buffer = makeBuffer(1, pcm.length, header.getUint32(24, true));
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = pcm[i] / 32768;
+    } else {
+      buffer = await decode(data);
+    }
+    const samples = buffer.getChannelData(0);
+    let peak = 0;
+    for (const sample of samples) peak = Math.max(peak, Math.abs(sample));
+    const boosted = peak >= 0.0001 && peak < 0.25;
+    if (boosted) for (let i = 0; i < samples.length; i++) samples[i] *= 0.7 / peak;
+    await setAudio(buffer, {kind: 'recording', name: take.name, date: new Date(take.date), boosted});
+    if (justRecorded && REC.autoplay && !document.hidden && peak >= 0.0001) play();
+    if (warning) toast(warning);
+    else if (peak < 0.0001) toast('savedSilent');
+    else if (buffer.duration < 0.3) toast('savedShort');
+    else if (justRecorded) toast(take.privateFile ? 'savedInApp' : 'savedPublic');
   } catch (error) {
     busy(false);
-    toast('recordingError');
+    toast(justRecorded ? 'savedAnalysisFailed' : 'unreadableTake');
   }
 }
+
+function captureEvent(event) {
+  const [state, take, message] = event.detail;
+  REC.pending = false;
+  clearInterval(REC.timer);
+  REC.on = state === 'started';
+  if (REC.on) {
+    REC.started = performance.now();
+    REC.timer = setInterval(recUI, 150);
+  }
+  recUI();
+  if (take) openTake(take, true, message);
+  else if (message && message !== 'captureCancelled') toast(message);
+}
+
+function renderTakes() {
+  const list = $('#takeList');
+  list.replaceChildren();
+  $('#takesLocation').textContent = text(LabAudio.usesSharedFolder() ? 'sharedLocation' : 'privateLocation');
+  const takes = JSON.parse(LabAudio.list());
+  $('#takesStatus').textContent = !takes ? text('listFailed') : takes.length ? '' : text('noTakes');
+  function action(label, callback) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = text(label);
+    button.onclick = callback;
+    return button;
+  }
+  for (const take of takes || []) {
+    const row = document.createElement('li');
+    const title = document.createElement('strong');
+    title.textContent = take.name;
+    const controls = document.createElement('div');
+    controls.className = 'take-actions';
+    controls.append(action('openTake', () => {
+      $('#takes').close();
+      openTake(take);
+    }), action('shareTake', () => LabAudio.share(take.id)));
+    if (take.privateFile) controls.append(action('saveCopy', () => LabAudio.saveCopy(take.id)));
+    row.append(title, controls);
+    list.append(row);
+  }
+}
+
 function background() {
-  REC.epoch++;
+  REC.autoplay = false;
   pause();
-  if (REC.on) recStop(false);
 }
 
 async function loadDemo() {
@@ -945,6 +955,7 @@ function renderLanguage() {
   recUI();
   if (loading) $('#busyTxt').textContent = text(busyKey, busyParams);
   if (toastKey) $('#toast').textContent = text(toastKey);
+  if ($('#takes').open) renderTakes();
   delete hudCache.st;
   delete hudCache.position;
   S.dirty = true;
@@ -961,6 +972,14 @@ function bind() {
   }
   addEventListener('languagechange', refreshLanguage);
   addEventListener('lab-language', refreshLanguage);
+  addEventListener('lab-capture', captureEvent);
+  $('#btnTakes').hidden = !window.LabAudio;
+  $('#btnTakes').onclick = () => {
+    pause();
+    renderTakes();
+    $('#takes').showModal();
+  };
+  $('#closeTakes').onclick = () => $('#takes').close();
   $('#btnOpen').onclick = () => $('#fileIn').click();
   $('#fileIn').onchange = e => { loadFile(e.target.files[0]); e.target.value = ''; };
   $('#btnDemo').onclick = () => { if (REC.on) return; loadDemo(); };
@@ -970,6 +989,17 @@ function bind() {
   $('#btnLabels').onclick = e => { S.labels = !S.labels; e.currentTarget.setAttribute('aria-pressed', S.labels); };
   const help = $('#help');
   $('#btnHelp').onclick = () => help.showModal();
+  $('#licences').ontoggle = async event => {
+    if (!event.target.open || $('#licenceText').textContent) return;
+    try {
+      const notices = await Promise.all(['LICENSE.txt', 'NOTICES.txt'].map(async path => {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error(path);
+        return response.text();
+      }));
+      $('#licenceText').textContent = notices.join('\n');
+    } catch (_) { toast('noticeError'); }
+  };
   $('#btnHelpClose').onclick = event => { event.preventDefault(); help.close(); };
   help.onclick = event => {
     if (event.target !== help) return;
@@ -977,6 +1007,7 @@ function bind() {
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) help.close();
   };
   window.closeLabHelp = () => {
+    if ($('#takes').open) { $('#takes').close(); return true; }
     if (!help.open) return false;
     help.close();
     return true;
@@ -1003,7 +1034,7 @@ function bind() {
   bindTimeline();
   bindCamera();
   addEventListener('keydown', event => {
-    if (event.defaultPrevented || $('#help').open || event.ctrlKey || event.metaKey || event.altKey || ['INPUT', 'SELECT', 'OPTION'].includes(event.target.tagName)) return;
+    if (event.defaultPrevented || $('#help').open || $('#takes').open || event.ctrlKey || event.metaKey || event.altKey || ['INPUT', 'SELECT', 'OPTION'].includes(event.target.tagName)) return;
     if (event.code === 'KeyR') { if (!event.repeat) $('#btnRec').click(); return; }
     if (REC.on || REC.pending || loading) return;
     if (event.code === 'Space' && event.target.tagName !== 'BUTTON') {

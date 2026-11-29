@@ -98,8 +98,17 @@ canvas { display:block }
 .lanes canvas { width:100%; height:100% }
 .timeline-tools { justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px }
 dialog { background:var(--panel); border:1px solid var(--line); border-radius:16px; color:var(--ink); width:min(560px,calc(100% - 28px)); max-height:85vh; padding:16px 20px 24px; overflow:auto }
+[hidden] { display:none !important }
+#takeList { list-style:none; margin:0; padding:0 }
+#takeList li { border-top:1px solid var(--line); padding:12px 0 }
+#takeList strong { overflow-wrap:anywhere }
+.take-actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px }
+#takesLocation { color:var(--dim) }
+#takesStatus:empty { display:none }
 dialog::backdrop { background:#06130fc7 }
 dialog header { position:sticky; top:-16px; display:flex; justify-content:space-between; align-items:center; background:var(--panel); padding:4px 0 }
+#licences summary { cursor:pointer; color:var(--accent); padding:8px 0 }
+#licenceText { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.5 var(--mono) }
 dialog h3 { font-size:15px; margin:15px 0 4px; color:var(--accent) }
 dialog p+p { margin-top:6px }
 .toast,.drop { display:none; position:fixed; z-index:7; background:var(--panel); border:1px solid var(--line); color:var(--ink) }
@@ -109,6 +118,7 @@ dialog p+p { margin-top:6px }
   main { display:flex; flex-direction:column; align-items:stretch }
   .workspace { padding-inline:10px }.mast { padding-inline:14px }
   .source { flex-direction:column; align-items:stretch; gap:10px; padding-top:13px }
+  .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
   .actions button { flex:1 0 auto; padding-inline:10px }
   .views { display:grid }.control { display:grid; grid-template-columns:53px minmax(0,1fr) }
   .seg button { padding-inline:8px }

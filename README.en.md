@@ -2,7 +2,7 @@
 
 English · [Español](README.md)
 
-Record a vowel, open an audio file or play the built-in demo to see how pitch, formants and a 3D vocal tract model change over time. The app includes the Vocal Tract Lab engine and works offline. Audio stays in memory for the current session.
+Record a vowel, open an audio file or play the built-in demo to see how pitch, formants and a 3D vocal tract model change over time. The app includes the Vocal Tract Lab engine and works offline. Microphone takes are saved on your device as uncompressed WAV files. Imported audio is analyzed in memory.
 
 ## Language
 
@@ -11,6 +11,7 @@ TractoLab starts in the device language. Tap the globe marked **EN** or **ES** i
 ## Using the lab
 
 - Tap **Record** to grant microphone access and start a take. Recording stops when you tap **Stop**, leave the app or reach 20 seconds.
+- Open **Recordings** to reopen any take for playback and analysis, or tap **Share** to send the original WAV with the Android share sheet. Android 10 and later also show the files in **Files → Music → TractoLab**. On Android 8–9, or if the shared folder is unavailable, takes are saved in the app. Use **Save a copy** before uninstalling to keep those private files. Short and silent takes are saved too.
 - **Open audio** uses the Android file picker. The first 20 seconds are analyzed. WAV, MP3, M4A, OGG and FLAC support depends on the installed Android System WebView codecs.
 - **Demo** plays five synthesized vowels followed by nasal sounds. You can loop playback and choose 1×, ½×, ¼× or ⅒× speed.
 - Drag the model to rotate. Use two fingers to zoom or pan. Choose X-ray, sagittal or tract-only views, or switch between head, profile and larynx cameras.
@@ -42,4 +43,8 @@ For a local build, Gradle writes the unsigned bundle to `app/build/outputs/bundl
 
 ## Credits
 
-The synthesis, signal processing, nasal detector weights and 3D rendering come from Chiranjeevi Sagi’s Vocal Tract Lab. The Android adaptation adds device integration, touch controls and the English and Spanish interface. [Upstream revision](https://github.com/chiranjeevi-sagi/vocal-tract-lab/tree/e46e3bca0383676f8e76a459cda023e514e04a70) · [MIT license](LICENSE)
+The upstream Vocal Tract Lab supplies the signal processing, procedural WebGL anatomy and synthesized demo under MIT. The launcher icon, interface vectors, translations and Android integration are project source under MIT. The app uses the Android microphone, storage and sharing APIs locally. The device supplies the WebView and fonts. Users choose when and where to share their recordings.
+
+Version 1.2 replaces the upstream detector weights. The upstream author fitted those weights on the NLTK TIMIT sample, which NLTK lists under CC BY-NC-SA 3.0. This release generates its own weights entirely from synthesized speech. Run `node tools/generate-nasal-model.cjs` to reproduce the MIT-licensed model. It estimates /m/, /n/ and /ŋ/. Its accuracy on human speech has not been established.
+
+The app includes the full licence texts under **Guide → Open-source licences**. [Upstream revision](https://github.com/chiranjeevi-sagi/vocal-tract-lab/tree/e46e3bca0383676f8e76a459cda023e514e04a70) · [MIT licence](LICENSE) · [Component and asset notices](app/src/main/assets/NOTICES.txt) · [NLTK dataset licences](https://github.com/nltk/nltk_data/blob/gh-pages/DATASET-LICENSES.md)

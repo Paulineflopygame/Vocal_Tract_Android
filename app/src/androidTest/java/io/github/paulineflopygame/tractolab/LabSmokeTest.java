@@ -4,11 +4,24 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import android.Manifest;
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
 import android.os.SystemClock;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.concurrent.ArrayBlockingQueue;
+import org.json.JSONObject;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -70,11 +83,95 @@ public class LabSmokeTest {
     }
 
     @Test
+    public void nativeCapturePersistsAndSharesAReadableWav() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context context = instrumentation.getTargetContext();
+        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
+        RecordingStore store = new RecordingStore(context);
+        RecordingStore.Take take = null;
+        try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
+            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            js(scenario, "window.captureResult = null; addEventListener('lab-capture', e => { " +
+                    "if (e.detail[0] === 'finished') window.captureResult = e.detail; }); " +
+                    "document.querySelector('#btnRec').click()");
+            await(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed') === 'true' || !!window.captureResult");
+            assertEquals("null", js(scenario, "window.captureResult"));
+            SystemClock.sleep(1100);
+            js(scenario, "document.querySelector('#btnRec').click()");
+            await(scenario, "!!window.captureResult");
+            String result = js(scenario, "window.captureResult");
+            org.json.JSONArray detail = new org.json.JSONArray(result);
+            assertTrue("Missing saved WAV: " + result, !detail.isNull(1));
+            JSONObject item = detail.getJSONObject(1);
+            take = store.find(item.getString("id"));
+            if (Build.VERSION.SDK_INT >= 29) assertTrue("Expected the public Music folder", take.id.startsWith("m"));
+            try (InputStream stream = store.open(take)) {
+                ByteArrayOutputStream copy = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                for (int n; (n = stream.read(chunk)) != -1;) copy.write(chunk, 0, n);
+                ByteBuffer wav = ByteBuffer.wrap(copy.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
+                assertEquals(0x46464952, wav.getInt(0));
+                assertEquals(0x45564157, wav.getInt(8));
+                assertEquals(16, wav.getShort(34));
+                assertEquals(wav.capacity() - 44, wav.getInt(40));
+                assertTrue(wav.getInt(40) > 0);
+            }
+            scenario.recreate();
+            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            js(scenario, "document.querySelector('#btnTakes').click()");
+            String row = "Array.from(document.querySelectorAll('#takeList li')).find(li => li.querySelector('strong').textContent === " +
+                    JSONObject.quote(take.name) + ")";
+            await(scenario, "!!(" + row + ")");
+            js(scenario, row + ".querySelector('button').click()");
+            await(scenario, "document.querySelector('#fileName').textContent === " + JSONObject.quote(take.name));
+            js(scenario, "document.querySelector('#btnTakes').click()");
+            ArrayBlockingQueue<Intent> intents = new ArrayBlockingQueue<>(1);
+            Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor() {
+                @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                    if (!Intent.ACTION_CHOOSER.equals(intent.getAction())) return null;
+                    intents.offer(intent);
+                    return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+                }
+            };
+            instrumentation.addMonitor(monitor);
+            try {
+                js(scenario, row + ".querySelectorAll('button')[1].click()");
+                Intent chooser = intents.poll(10, TimeUnit.SECONDS);
+                assertTrue("Expected an Android share sheet", chooser != null);
+                Intent share = chooser.getParcelableExtra(Intent.EXTRA_INTENT);
+                assertEquals(Intent.ACTION_SEND, share.getAction());
+                assertEquals("audio/wav", share.getType());
+                assertEquals(take.uri, (Uri) share.getParcelableExtra(Intent.EXTRA_STREAM));
+                assertTrue((share.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0);
+                assertEquals(take.uri, share.getClipData().getItemAt(0).getUri());
+            } finally {
+                instrumentation.removeMonitor(monitor);
+            }
+        } finally {
+            if (take != null) context.getContentResolver().delete(take.uri, null, null);
+        }
+    }
+
+    @Test
+    public void wavWriterPreservesOriginalSamplesAndShortSilentTakes() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        short[] samples = {0, Short.MIN_VALUE, Short.MAX_VALUE, 0, 77};
+        RecordingStore.writeWav(bytes, samples, 4, 16000);
+        ByteBuffer wav = ByteBuffer.wrap(bytes.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
+        assertEquals(52, wav.capacity());
+        assertEquals(16000, wav.getInt(24));
+        assertEquals(8, wav.getInt(40));
+        for (int i = 0; i < 4; i++) assertEquals(samples[i], wav.getShort(44 + 2 * i));
+        bytes.reset();
+        RecordingStore.writeWav(bytes, new short[]{0}, 1, 44100);
+        assertEquals(46, bytes.size());
+    }
+
+    @Test
     public void packagedDemoAndControlsWorkInWebView() throws Exception {
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
             await(scenario, "Number(document.querySelector('#lanes')?.getAttribute('aria-valuemax')) > 0");
-            assertTrue("Se necesita un origen seguro para el micrófono",
-                    Boolean.parseBoolean(js(scenario, "isSecureContext && !!navigator.mediaDevices?.getUserMedia")));
+            assertEquals("true", js(scenario, "isSecureContext && typeof LabAudio.start === 'function'"));
             assertEquals("true", js(scenario, "document.querySelector('#glFallback').hidden"));
             js(scenario, "document.querySelector('[data-cam=profile]').click()");
             assertEquals("\"true\"", js(scenario, "document.querySelector('[data-mode=cut]').getAttribute('aria-pressed')"));
