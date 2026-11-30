@@ -4,6 +4,8 @@
 
 Graba una vocal, abre un archivo o reproduce la demo para ver cómo cambian el tono, los formantes y el modelo tridimensional del tracto vocal. La app incluye el motor de Vocal Tract Lab y funciona sin conexión. Las tomas del micrófono se guardan en el dispositivo como archivos WAV sin comprimir. El audio importado se analiza en memoria.
 
+La [política de privacidad](app/src/main/assets/privacy/README.md#español) también está disponible sin conexión en **Guía → Política de privacidad**.
+
 ## Uso
 
 La interfaz usa el idioma del dispositivo al iniciarse. Toca el globo **ES** o **EN** de la barra superior y elige **Español**, **English** o **Idioma del dispositivo**. El cambio conserva el audio, la posición y la vista. En Android 13 y versiones posteriores también puedes elegir el idioma en los ajustes de la aplicación. Si el teléfono no usa ninguno de los dos idiomas, se muestra en inglés.

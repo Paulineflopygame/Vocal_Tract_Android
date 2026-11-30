@@ -5,6 +5,8 @@ const LabI18n = (() => {
     language: ['Language', 'Idioma'],
     systemLanguage: ['Device language', 'Idioma del dispositivo'],
     guide: ['Guide', 'Guía'],
+    privacyPolicy: ['Privacy policy', 'Política de privacidad'],
+    privacyError: ['Could not open the privacy policy. Close and reopen this section to try again.', 'No se ha podido abrir la política de privacidad. Cierra y vuelve a abrir esta sección para intentarlo de nuevo.'],
     theme: ['Change theme', 'Cambiar tema'],
     audioSource: ['Audio to analyze', 'Audio para analizar'],
     demoTitle: ['Vowel demo', 'Demo de vocales'],

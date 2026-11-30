@@ -989,6 +989,18 @@ function bind() {
   $('#btnLabels').onclick = e => { S.labels = !S.labels; e.currentTarget.setAttribute('aria-pressed', S.labels); };
   const help = $('#help');
   $('#btnHelp').onclick = () => help.showModal();
+  $('#privacy').ontoggle = async event => {
+    const body = $('#privacyText');
+    if (!event.target.open || body.childElementCount) return;
+    try {
+      const response = await fetch('privacy/README.md');
+      if (!response.ok) throw new Error('privacy policy');
+      const policy = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const translations = policy.querySelectorAll('div[lang]');
+      if (translations.length !== 2) throw new Error('missing translation');
+      body.replaceChildren(...translations);
+    } catch (_) { body.textContent = text('privacyError'); }
+  };
   $('#licences').ontoggle = async event => {
     if (!event.target.open || $('#licenceText').textContent) return;
     try {

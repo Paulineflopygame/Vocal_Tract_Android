@@ -4,6 +4,8 @@ English · [Español](README.md)
 
 Record a vowel, open an audio file or play the built-in demo to see how pitch, formants and a 3D vocal tract model change over time. The app includes the Vocal Tract Lab engine and works offline. Microphone takes are saved on your device as uncompressed WAV files. Imported audio is analyzed in memory.
 
+The [privacy policy](app/src/main/assets/privacy/README.md#english) is also available offline under **Guide → Privacy policy**.
+
 ## Language
 
 TractoLab starts in the device language. Tap the globe marked **EN** or **ES** in the top bar to choose **English**, **Español** or **Device language**. Switching keeps the current audio, playhead and view. Android 13 and later also expose the choice in the system’s app language settings. English is used when neither supported language is in the device language list.

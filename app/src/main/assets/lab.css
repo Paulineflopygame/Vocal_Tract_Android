@@ -107,7 +107,9 @@ dialog { background:var(--panel); border:1px solid var(--line); border-radius:16
 #takesStatus:empty { display:none }
 dialog::backdrop { background:#06130fc7 }
 dialog header { position:sticky; top:-16px; display:flex; justify-content:space-between; align-items:center; background:var(--panel); padding:4px 0 }
-#licences summary { cursor:pointer; color:var(--accent); padding:8px 0 }
+#help summary { cursor:pointer; color:var(--accent); padding:8px 0 }
+#privacyText a { color:var(--accent) }
+html:lang(en) #privacyText > [lang=es],html:lang(es) #privacyText > [lang=en] { display:none }
 #licenceText { white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.5 var(--mono) }
 dialog h3 { font-size:15px; margin:15px 0 4px; color:var(--accent) }
 dialog p+p { margin-top:6px }

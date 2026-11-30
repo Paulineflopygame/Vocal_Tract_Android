@@ -93,7 +93,18 @@ public final class LabActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return true; // All lab controls operate within the packaged page.
+                Uri uri = request.getUrl();
+                String url = uri.toString();
+                if (request.isForMainFrame() && request.hasGesture()
+                        && (url.equals("https://play.google.com/store/apps/details?id=" + getPackageName())
+                        || url.equals("https://github.com/Paulineflopygame/Vocal_Tract_Android/issues"))) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE));
+                    } catch (ActivityNotFoundException e) {
+                        showMessage(R.string.no_link_handler);
+                    }
+                }
+                return true; // Contact links open outside the lab. Never navigate the WebView.
             }
         });
         // Only the packaged page is loaded. Navigation and external subresources are blocked.
