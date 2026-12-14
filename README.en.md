@@ -8,12 +8,12 @@ The [privacy policy](app/src/main/assets/privacy/README.md#english) is also avai
 
 ## Language
 
-TractoLab starts in the device language. Tap the globe marked **EN** or **ES** in the top bar to choose **English**, **Español** or **Device language**. Switching keeps the current audio, playhead and view. Android 13 and later also expose the choice in the system’s app language settings. English is used when neither supported language is in the device language list.
+By default TractoLab follows the first supported language on the phone and refreshes it when you return from Settings. Tap the globe marked **EN** or **ES** in the top bar to choose **English**, **Español** or **Device language**. Switching keeps the current audio, playhead and view. Android 13 and later also expose the choice in the system’s app language settings. English is used when neither supported language is in the device language list.
 
 ## Using the lab
 
-- Tap **Record** to grant microphone access and start a take. Recording stops when you tap **Stop**, leave the app or reach 20 seconds.
-- Open **Recordings** to reopen any take for playback and analysis, or tap **Share** to send the original WAV with the Android share sheet. Android 10 and later also show the files in **Files → Music → TractoLab**. On Android 8–9, or if the shared folder is unavailable, takes are saved in the app. Use **Save a copy** before uninstalling to keep those private files. Short and silent takes are saved too.
+- Tap **Record** to grant microphone access and start a take. The timer starts when the first samples arrive. Recording stops when you tap **Stop**, leave the app or reach 20 seconds. If you denied the permission, tap **App settings** in the message to enable it. If Android has muted the microphone, check the device’s Mic access tile.
+- Open **Recordings** to reopen any take for playback and analysis, or tap **Share** to send the original WAV with the Android share sheet. New WAVs appear in **Files → Recordings → TractoLab** on Android 12+ and **Music → TractoLab** on Android 8–11. Older Music files stay in place and remain in the list. Android 8–9 asks once for optional storage access. If Android rejects the Recordings folder, TractoLab tries Music, then private storage. Each row shows the actual location. Use **Save a copy** before uninstalling to keep those private files. Short and silent takes are saved too.
 - **Open audio** uses the Android file picker. The first 20 seconds are analyzed. WAV, MP3, M4A, OGG and FLAC support depends on the installed Android System WebView codecs.
 - **Demo** plays five synthesized vowels followed by nasal sounds. You can loop playback and choose 1×, ½×, ¼× or ⅒× speed.
 - Drag the model to rotate. Use two fingers to zoom or pan. Choose X-ray, sagittal or tract-only views, or switch between head, profile and larynx cameras.

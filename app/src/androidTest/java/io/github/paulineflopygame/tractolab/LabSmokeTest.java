@@ -84,6 +84,9 @@ public class LabSmokeTest {
                 assertEquals("\"Close guide\"", js(scenario, "document.querySelector('#btnHelpClose').getAttribute('aria-label')"));
                 chooseLanguage(scenario, "system");
                 await(scenario, "document.querySelector('#language').value === 'system'");
+                await(scenario, "document.documentElement.lang === (LabLanguages.getSystemLanguages().split(',')" +
+                        ".map(tag => tag.split('-')[0]).find(lang => ['es','en'].includes(lang)) || 'en')");
+                assertEquals("42", js(scenario, "window.sessionMarker"));
             } finally {
                 chooseLanguage(scenario, previous);
             }
@@ -95,6 +98,9 @@ public class LabSmokeTest {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context context = instrumentation.getTargetContext();
         instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT < 29) {
+            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        }
         RecordingStore store = new RecordingStore(context);
         RecordingStore.Take take = null;
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
@@ -112,7 +118,10 @@ public class LabSmokeTest {
             assertTrue("Missing saved WAV: " + result, !detail.isNull(1));
             JSONObject item = detail.getJSONObject(1);
             take = store.find(item.getString("id"));
-            if (Build.VERSION.SDK_INT >= 29) assertTrue("Expected the public Music folder", take.id.startsWith("m"));
+            String folder = Build.VERSION.SDK_INT >= 31 ? "Recordings/TractoLab/" : "Music/TractoLab/";
+            assertEquals(folder, item.getString("folder"));
+            assertEquals(folder, take.folder);
+            assertTrue(take.id.startsWith(Build.VERSION.SDK_INT >= 29 ? "m" : "l"));
             try (InputStream stream = store.open(take)) {
                 ByteArrayOutputStream copy = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
@@ -130,6 +139,8 @@ public class LabSmokeTest {
             String row = "Array.from(document.querySelectorAll('#takeList li')).find(li => li.querySelector('strong').textContent === " +
                     JSONObject.quote(take.name) + ")";
             await(scenario, "!!(" + row + ")");
+            assertEquals(JSONObject.quote(folder.substring(0, folder.length() - 1)),
+                    js(scenario, row + ".querySelector('small').textContent"));
             js(scenario, row + ".querySelector('button').click()");
             await(scenario, "document.querySelector('#fileName').textContent === " + JSONObject.quote(take.name));
             js(scenario, "document.querySelector('#btnTakes').click()");
@@ -157,6 +168,31 @@ public class LabSmokeTest {
             }
         } finally {
             if (take != null) context.getContentResolver().delete(take.uri, null, null);
+        }
+    }
+
+    @Test
+    public void previousMusicTakesStayAccessibleWithoutMovingThem() throws Exception {
+        org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT >= 31);
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.ContentResolver resolver = context.getContentResolver();
+        android.content.ContentValues meta = new android.content.ContentValues();
+        meta.put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, "TractoLab_" + System.currentTimeMillis() + ".wav");
+        meta.put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/wav");
+        meta.put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/TractoLab/");
+        Uri uri = resolver.insert(android.provider.MediaStore.Audio.Media.getContentUri(
+                android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), meta);
+        org.junit.Assert.assertNotNull(uri);
+        try {
+            try (java.io.OutputStream out = resolver.openOutputStream(uri)) {
+                RecordingStore.writeWav(out, new short[]{0, 7}, 2, 16000);
+            }
+            RecordingStore store = new RecordingStore(context);
+            String id = "m" + android.content.ContentUris.parseId(uri);
+            assertEquals("Music/TractoLab/", store.find(id).folder);
+            assertTrue(store.list().toString().contains(id));
+        } finally {
+            resolver.delete(uri, null, null);
         }
     }
 

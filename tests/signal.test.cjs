@@ -40,3 +40,44 @@ test('la demo activa formantes, el detector nasal y las 16 secciones del tubo', 
   assert.ok(a.area.every(value => value > 0 && Number.isFinite(value)));
   assert.ok(a.voiced.some((v, i) => v && a.formants[i * 4] > 150 && a.formants[i * 4 + 1] > 500));
 });
+
+function translations(languages) {
+  let pref = 'system';
+  const native = {
+    getSystemLanguages: () => languages.value,
+    getPreference: () => pref,
+    setPreference: value => { pref = value; }
+  };
+  const page = vm.createContext({window: { LabLanguages: native }, navigator: {languages: ['es-MX']}});
+  vm.runInContext(readFileSync(path.join(assets, 'i18n.js'), 'utf8'), page);
+  return vm.runInContext('LabI18n', page);
+}
+
+test('device language follows Android priority, including region tags and changes on resume', () => {
+  const locales = {value: 'fr-CA,es-MX,en-US'};
+  const ui = translations(locales);
+  assert.equal(ui.text('record'), 'Grabar');
+  assert.equal(ui.number(0.5, 1), '0,5');
+  locales.value = 'en-GB,es-ES';
+  ui.refresh();
+  assert.equal(ui.text('record'), 'Record');
+  assert.equal(ui.number(0.5, 1), '0.5');
+  locales.value = 'de-DE';
+  ui.refresh();
+  assert.equal(ui.language, 'en');
+  locales.value = '';
+  ui.refresh();
+  assert.equal(ui.language, 'es');
+});
+
+test('explicit language can be reset and save messages show the real destination', () => {
+  const locales = {value: 'es-ES'};
+  const ui = translations(locales);
+  ui.choose('en');
+  ui.refresh();
+  assert.equal(ui.text('savedPublic', {folder: 'Music/TractoLab'}), 'Saved to Music/TractoLab.');
+  ui.choose('system');
+  assert.equal(ui.text('savedPublic', {folder: 'Recordings/TractoLab'}), 'Guardada en Recordings/TractoLab.');
+  assert.equal(ui.text('appSettings'), 'Ajustes de la app');
+  assert.match(ui.text('micMuted'), /silenciado/);
+});

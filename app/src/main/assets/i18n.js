@@ -12,12 +12,16 @@ const LabI18n = (() => {
     demoTitle: ['Vowel demo', 'Demo de vocales'],
     preparing: ['Preparing audio…', 'Preparando audio…'],
     record: ['Record', 'Grabar'],
+    startingMic: ['Starting…', 'Iniciando…'],
+    savingTake: ['Saving…', 'Guardando…'],
+    appSettings: ['App settings', 'Ajustes de la app'],
+    inApp: ['Private · in the app', 'Privada · en la app'],
     stopTimer: ['Stop {time} s', 'Parar {time} s'],
     openAudio: ['Open audio', 'Abrir audio'],
     demo: ['Demo', 'Demo'],
     takes: ['Recordings', 'Grabaciones'],
     closeTakes: ['Close recordings', 'Cerrar grabaciones'],
-    sharedLocation: ['On this device · Music/TractoLab', 'En este dispositivo · Music/TractoLab'],
+    sharedLocation: ['New recordings · {folder}', 'Nuevas grabaciones · {folder}'],
     privateLocation: ['Stored in TractoLab. Use Save a copy to choose a folder in Files.', 'Guardadas en TractoLab. Usa Guardar copia para elegir una carpeta en Archivos.'],
     noTakes: ['Your recorded takes will appear here.', 'Aquí aparecerán tus grabaciones.'],
     listFailed: ['Could not read the recordings folder.', 'No se ha podido leer la carpeta de grabaciones.'],
@@ -99,6 +103,7 @@ const LabI18n = (() => {
     unreadable: ['Could not read the audio. Try a WAV, MP3, M4A, OGG or FLAC file.', 'No se ha podido leer el audio. Prueba con un WAV, MP3, M4A, OGG o FLAC.'],
     micUnsupported: ['Open TractoLab on Android to record from the microphone.', 'Abre TractoLab en Android para grabar con el micrófono.'],
     micDenied: ['Allow microphone access to record. You can enable it in Settings → Apps → TractoLab → Permissions.', 'Permite el acceso al micrófono para grabar. Puedes activarlo en Ajustes → Aplicaciones → TractoLab → Permisos.'],
+    micMuted: ['Android has muted the microphone. Check Mic access in Quick Settings and close other recording apps.', 'Android ha silenciado el micrófono. Revisa el acceso al micrófono en los ajustes rápidos y cierra otras apps de grabación.'],
     micUnavailable: ['Android could not start the microphone. Check microphone access in Quick Settings and close other recording apps.', 'Android no ha podido iniciar el micrófono. Comprueba el acceso al micrófono en los ajustes rápidos y cierra otras apps de grabación.'],
     micEmpty: ['The microphone returned no audio. Check microphone access and try again.', 'El micrófono no ha devuelto audio. Comprueba el acceso al micrófono y vuelve a intentarlo.'],
     inputInterrupted: ['Microphone input stopped. The captured audio was saved.', 'Se ha interrumpido el micrófono. El audio capturado se ha guardado.'],
@@ -106,7 +111,7 @@ const LabI18n = (() => {
     savedSilent: ['Saved to Recordings. The take is silent. Check microphone access in Quick Settings.', 'Guardada en Grabaciones. La toma está en silencio. Comprueba el acceso al micrófono en los ajustes rápidos.'],
     savedShort: ['Saved to Recordings. A longer take will give a clearer analysis.', 'Guardada en Grabaciones. Una toma más larga permitirá un análisis más claro.'],
     savedInApp: ['Saved in TractoLab. Open Recordings to share or save a copy.', 'Guardada en TractoLab. Abre Grabaciones para compartirla o guardar una copia.'],
-    savedPublic: ['Saved to Music/TractoLab.', 'Guardada en Music/TractoLab.'],
+    savedPublic: ['Saved to {folder}.', 'Guardada en {folder}.'],
     savedAnalysisFailed: ['The WAV was saved. You can reopen or share it from Recordings.', 'El WAV se ha guardado. Puedes abrirlo o compartirlo desde Grabaciones.'],
     unreadableTake: ['Could not open this recording. It may have been moved or deleted.', 'No se ha podido abrir esta grabación. Puede que se haya movido o eliminado.'],
     demoError: ['Could not load the demo.', 'No se ha podido cargar la demo.'],
@@ -162,9 +167,13 @@ const LabI18n = (() => {
   }
 
   function systemLanguage() {
-    const locales = native ? native.getSystemLanguages().split(',') : navigator.languages || [navigator.language];
+    let locales;
+    try {
+      if (native) locales = native.getSystemLanguages().split(',').filter(Boolean);
+    } catch (_) { /* A WebView can resume before the system locale service is ready. */ }
+    if (!locales?.length) locales = navigator.languages?.length ? navigator.languages : [navigator.language || 'en'];
     for (const locale of locales) {
-      const base = locale.toLowerCase().split('-')[0];
+      const base = locale.trim().toLowerCase().split(/[-_]/)[0];
       if (supported.includes(base)) return base;
     }
     return 'en';

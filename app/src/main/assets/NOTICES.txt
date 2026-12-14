@@ -1,4 +1,4 @@
-TractoLab for Android 1.2 · Component and asset notices
+TractoLab for Android 1.3 · Component and asset notices
 
 Vocal Tract Lab by Chiranjeevi Sagi (2026), MIT.
 The speech analysis, synthesis, procedural anatomy and rendering are adapted
