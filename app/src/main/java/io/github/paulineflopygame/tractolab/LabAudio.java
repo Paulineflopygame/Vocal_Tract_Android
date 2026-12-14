@@ -4,8 +4,10 @@ import android.Manifest;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
 
@@ -16,8 +18,9 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 
-final class LabAudio {
+public final class LabAudio {
     static final int MICROPHONE = 2;
     static final int EXPORT = 3;
     private final LabActivity activity;
@@ -41,29 +44,43 @@ final class LabAudio {
                 return;
             }
             awaitingStart = true;
-            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            ArrayList<String> permissions = new ArrayList<>();
+            if (!canRecord()) permissions.add(Manifest.permission.RECORD_AUDIO);
+            // Android 8–9 only. Declining public storage must never block the mic.
+            if (Build.VERSION.SDK_INT < 29 && !store.canWriteLegacy()
+                    && !activity.getPreferences(0).getBoolean("askedForFolder", false)) {
+                permissions.add(Manifest.permission.READ_EXTERNAL_STORAGE);
+                permissions.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
+                activity.getPreferences(0).edit().putBoolean("askedForFolder", true).apply();
+            }
+            if (permissions.isEmpty()) {
                 startIfReady();
             } else {
                 requesting = true;
-                activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MICROPHONE);
+                activity.requestPermissions(permissions.toArray(new String[0]), MICROPHONE);
             }
         });
     }
 
-    void permissionResult(boolean granted) {
-        requesting = false;
-        if (granted) {
-            startIfReady();
-        } else {
-            awaitingStart = false;
-            event("finished", null, "micDenied");
-        }
+    private boolean canRecord() {
+        return activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
-    private void startIfReady() {
-        if (!resumed || requesting || !awaitingStart) return;
+    void permissionResult() {
+        if (!requesting) return;
+        requesting = false;
+        startIfReady();
+    }
+
+    // Some permission controllers return the result before the activity regains focus.
+    void startIfReady() {
+        if (!resumed || requesting || !awaitingStart || !activity.hasWindowFocus()) return;
         awaitingStart = false;
-        capture = new MicrophoneCapture(store, new MicrophoneCapture.Listener() {
+        if (!canRecord()) {
+            event("finished", null, "micDenied");
+            return;
+        }
+        capture = new MicrophoneCapture(store, activity.getSystemService(AudioManager.class), new MicrophoneCapture.Listener() {
             @Override public void started() {
                 activity.runOnUiThread(() -> event("started", null, null));
             }
@@ -86,6 +103,10 @@ final class LabAudio {
     void pause() {
         resumed = false;
         if (capture != null) capture.stop();
+        if (awaitingStart && !requesting) {
+            awaitingStart = false;
+            event("finished", null, "captureCancelled");
+        }
     }
 
     @JavascriptInterface
@@ -107,8 +128,20 @@ final class LabAudio {
     }
 
     @JavascriptInterface
-    public boolean usesSharedFolder() {
-        return Build.VERSION.SDK_INT >= 29;
+    public String recordingFolder() {
+        return store.preferredFolder();
+    }
+
+    @JavascriptInterface
+    public void openAppSettings() {
+        activity.runOnUiThread(() -> {
+            try {
+                activity.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", activity.getPackageName(), null)));
+            } catch (RuntimeException e) {
+                activity.showMessage(R.string.no_link_handler);
+            }
+        });
     }
 
     @JavascriptInterface

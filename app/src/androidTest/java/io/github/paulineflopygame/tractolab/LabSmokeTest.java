@@ -46,6 +46,10 @@ public class LabSmokeTest {
         fail("El laboratorio no alcanzó el estado esperado: " + expression);
     }
 
+    private void awaitDemo(ActivityScenario<LabActivity> scenario) throws Exception {
+        await(scenario, "!!document.querySelector('#lanes') && document.querySelector('#lanes').getAttribute('aria-valuemax') > 0");
+    }
+
     private void chooseLanguage(ActivityScenario<LabActivity> scenario, String language) throws Exception {
         js(scenario, "(() => { const choice = document.querySelector('#language'); choice.value = '"
                 + language + "'; choice.dispatchEvent(new Event('change')); })()");
@@ -55,7 +59,7 @@ public class LabSmokeTest {
     @Test
     public void switchingLanguageKeepsTheSessionAndPersists() throws Exception {
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
-            await(scenario, "Number(document.querySelector('#lanes')?.getAttribute('aria-valuemax')) > 0");
+            awaitDemo(scenario);
             String previous = new org.json.JSONTokener(js(scenario, "LabLanguages.getPreference()")).nextValue().toString();
             try {
                 chooseLanguage(scenario, "es");
@@ -80,13 +84,25 @@ public class LabSmokeTest {
                 assertEquals("\"Vowel demo\"", js(scenario, "document.querySelector('#fileName').textContent"));
                 assertEquals("\"Tongue\"", js(scenario, "document.querySelector('#labels [data-i18n=tongue]').textContent"));
                 scenario.recreate();
-                await(scenario, "document.documentElement.lang === 'en' && document.querySelector('#language')?.value === 'en'");
+                await(scenario, "document.documentElement.lang === 'en' && (document.querySelector('#language') || {}).value === 'en'");
                 assertEquals("\"Close guide\"", js(scenario, "document.querySelector('#btnHelpClose').getAttribute('aria-label')"));
+                js(scenario, "window.sessionMarker = 73");
                 chooseLanguage(scenario, "system");
                 await(scenario, "document.querySelector('#language').value === 'system'");
+                await(scenario, "document.documentElement.lang === (LabLanguages.getSystemLanguages().split(',')" +
+                        ".map(tag => tag.split('-')[0]).find(lang => ['es','en'].includes(lang)) || 'en')");
+                assertEquals("73", js(scenario, "window.sessionMarker"));
             } finally {
                 chooseLanguage(scenario, previous);
             }
+        }
+    }
+
+    private void grantCapturePermissions(Instrumentation instrumentation, Context context) {
+        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT < 29) {
+            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.READ_EXTERNAL_STORAGE);
+            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_EXTERNAL_STORAGE);
         }
     }
 
@@ -94,11 +110,11 @@ public class LabSmokeTest {
     public void nativeCapturePersistsAndSharesAReadableWav() throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context context = instrumentation.getTargetContext();
-        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
+        grantCapturePermissions(instrumentation, context);
         RecordingStore store = new RecordingStore(context);
         RecordingStore.Take take = null;
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
-            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            awaitDemo(scenario);
             js(scenario, "window.captureResult = null; addEventListener('lab-capture', e => { " +
                     "if (e.detail[0] === 'finished') window.captureResult = e.detail; }); " +
                     "document.querySelector('#btnRec').click()");
@@ -112,7 +128,10 @@ public class LabSmokeTest {
             assertTrue("Missing saved WAV: " + result, !detail.isNull(1));
             JSONObject item = detail.getJSONObject(1);
             take = store.find(item.getString("id"));
-            if (Build.VERSION.SDK_INT >= 29) assertTrue("Expected the public Music folder", take.id.startsWith("m"));
+            String folder = Build.VERSION.SDK_INT >= 31 ? "Recordings/TractoLab/" : "Music/TractoLab/";
+            assertEquals(folder, item.getString("folder"));
+            assertEquals(folder, take.folder);
+            assertTrue(take.id.startsWith(Build.VERSION.SDK_INT >= 29 ? "m" : "l"));
             try (InputStream stream = store.open(take)) {
                 ByteArrayOutputStream copy = new ByteArrayOutputStream();
                 byte[] chunk = new byte[8192];
@@ -125,11 +144,13 @@ public class LabSmokeTest {
                 assertTrue(wav.getInt(40) > 0);
             }
             scenario.recreate();
-            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            awaitDemo(scenario);
             js(scenario, "document.querySelector('#btnTakes').click()");
             String row = "Array.from(document.querySelectorAll('#takeList li')).find(li => li.querySelector('strong').textContent === " +
                     JSONObject.quote(take.name) + ")";
             await(scenario, "!!(" + row + ")");
+            assertEquals(folder.substring(0, folder.length() - 1),
+                    new org.json.JSONTokener(js(scenario, row + ".querySelector('small').textContent")).nextValue());
             js(scenario, row + ".querySelector('button').click()");
             await(scenario, "document.querySelector('#fileName').textContent === " + JSONObject.quote(take.name));
             js(scenario, "document.querySelector('#btnTakes').click()");
@@ -161,6 +182,56 @@ public class LabSmokeTest {
     }
 
     @Test
+    public void pausingTheActivitySavesAndReleasesTheMic() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context context = instrumentation.getTargetContext();
+        grantCapturePermissions(instrumentation, context);
+        RecordingStore store = new RecordingStore(context);
+        try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
+            awaitDemo(scenario);
+            js(scenario, "addEventListener('lab-capture', e => { if (e.detail[0] === 'finished') " +
+                    "window.lastTake = e.detail[1]; }); document.querySelector('#btnRec').click()");
+            await(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed') === 'true'");
+            SystemClock.sleep(400);
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED);
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            await(scenario, "!!window.lastTake && !document.querySelector('#btnRec').disabled");
+            RecordingStore.Take take = store.find(new JSONObject(js(scenario, "window.lastTake")).getString("id"));
+            try (InputStream stream = store.open(take)) {
+                assertEquals('R', stream.read());
+                assertEquals("true", js(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed') === 'false'"));
+            } finally {
+                context.getContentResolver().delete(take.uri, null, null);
+            }
+        }
+    }
+
+    @Test
+    public void previousMusicTakesStayAccessibleWithoutMovingThem() throws Exception {
+        org.junit.Assume.assumeTrue(Build.VERSION.SDK_INT >= 31);
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.ContentResolver resolver = context.getContentResolver();
+        android.content.ContentValues meta = new android.content.ContentValues();
+        meta.put(android.provider.MediaStore.Audio.Media.DISPLAY_NAME, "TractoLab_" + System.currentTimeMillis() + ".wav");
+        meta.put(android.provider.MediaStore.Audio.Media.MIME_TYPE, "audio/wav");
+        meta.put(android.provider.MediaStore.Audio.Media.RELATIVE_PATH, "Music/TractoLab/");
+        Uri uri = resolver.insert(android.provider.MediaStore.Audio.Media.getContentUri(
+                android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY), meta);
+        org.junit.Assert.assertNotNull(uri);
+        try {
+            try (java.io.OutputStream out = resolver.openOutputStream(uri)) {
+                RecordingStore.writeWav(out, new short[]{0, 7}, 2, 16000);
+            }
+            RecordingStore store = new RecordingStore(context);
+            String id = "m" + android.content.ContentUris.parseId(uri);
+            assertEquals("Music/TractoLab/", store.find(id).folder);
+            assertTrue(store.list().toString().contains(id));
+        } finally {
+            resolver.delete(uri, null, null);
+        }
+    }
+
+    @Test
     public void wavWriterPreservesOriginalSamplesAndShortSilentTakes() throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         short[] samples = {0, Short.MIN_VALUE, Short.MAX_VALUE, 0, 77};
@@ -178,7 +249,7 @@ public class LabSmokeTest {
     @Test
     public void packagedDemoAndControlsWorkInWebView() throws Exception {
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
-            await(scenario, "Number(document.querySelector('#lanes')?.getAttribute('aria-valuemax')) > 0");
+            awaitDemo(scenario);
             assertEquals("true", js(scenario, "isSecureContext && typeof LabAudio.start === 'function'"));
             assertEquals("true", js(scenario, "document.querySelector('#glFallback').hidden"));
             js(scenario, "document.querySelector('[data-cam=profile]').click()");
