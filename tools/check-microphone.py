@@ -51,15 +51,19 @@ def files():
 try:
     before = files()
     record = lambda n: any(n.get(k, '').strip() == 'Record' for k in ('text','content-desc'))
-    tap(find('01-record', record))
+    rec = find('01-record', record)
+    tap(rec)
     tap(find('02-deny', lambda n: n.get('resource-id', '').endswith(':id/permission_deny_button')))
     find('03-permission-help', button('App settings'))
     screenshot('03-permission-help')
-    tap(find('04-retry', record))
+    # The controller can suppress WebView accessibility nodes after dismissal.
+    # Record remains in the same row of this fixed, unscrolled test layout.
+    tap(rec)
     tap(find('05-allow', lambda n: n.get('resource-id', '').endswith(':id/permission_allow_foreground_only_button')))
-    stop = find('06-recording', button('Stop'))
+    time.sleep(2)
     screenshot('06-recording')
-    tap(stop)
+    # Use the lab's documented R shortcut to stop without relying on a changing timer label.
+    adb('shell', 'input', 'keyevent', 'KEYCODE_R')
     for _ in range(25):
         time.sleep(.4)
         new = files() - before

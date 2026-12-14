@@ -49,6 +49,7 @@ public final class LabAudio {
             // Android 8–9 only. Declining public storage must never block the mic.
             if (Build.VERSION.SDK_INT < 29 && !store.canWriteLegacy()
                     && !activity.getPreferences(0).getBoolean("askedForFolder", false)) {
+                permissions.add(Manifest.permission.READ_EXTERNAL_STORAGE);
                 permissions.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
                 activity.getPreferences(0).edit().putBoolean("askedForFolder", true).apply();
             }

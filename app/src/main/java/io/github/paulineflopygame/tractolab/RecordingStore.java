@@ -51,8 +51,13 @@ final class RecordingStore {
         privateFolder = new File(this.context.getFilesDir(), "recordings");
     }
 
+    private boolean canReadLegacy() {
+        return Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
     boolean canWriteLegacy() {
-        return Build.VERSION.SDK_INT < 29 && context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        return canReadLegacy() && context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
                 == PackageManager.PERMISSION_GRANTED;
     }
 
@@ -218,7 +223,7 @@ final class RecordingStore {
     JSONArray list() throws IOException, JSONException {
         List<Take> takes = new ArrayList<>();
         addFiles(takes, privateFolder, "");
-        if (canWriteLegacy()) addFiles(takes, legacyFolder(), MUSIC);
+        if (canReadLegacy()) addFiles(takes, legacyFolder(), MUSIC);
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 takes.addAll(sharedTakes(collection()));
@@ -237,7 +242,7 @@ final class RecordingStore {
     Take find(String id) throws IOException {
         if (id != null && id.matches("[pl]TractoLab_[0-9_-]+[.]wav")) {
             boolean legacy = id.startsWith("l");
-            if (legacy && !canWriteLegacy()) throw new FileNotFoundException("Folder access unavailable");
+            if (legacy && !canReadLegacy()) throw new FileNotFoundException("Folder access unavailable");
             File file = new File(legacy ? legacyFolder() : privateFolder, id.substring(1));
             if (file.isFile()) return fileTake(file, legacy ? MUSIC : "");
         } else if (Build.VERSION.SDK_INT >= 29 && id != null && id.matches("m[0-9]{1,18}")) {

@@ -98,14 +98,19 @@ public class LabSmokeTest {
         }
     }
 
+    private void grantCapturePermissions(Instrumentation instrumentation, Context context) {
+        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT < 29) {
+            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.READ_EXTERNAL_STORAGE);
+            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        }
+    }
+
     @Test
     public void nativeCapturePersistsAndSharesAReadableWav() throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context context = instrumentation.getTargetContext();
-        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
-        if (Build.VERSION.SDK_INT < 29) {
-            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_EXTERNAL_STORAGE);
-        }
+        grantCapturePermissions(instrumentation, context);
         RecordingStore store = new RecordingStore(context);
         RecordingStore.Take take = null;
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
@@ -180,10 +185,7 @@ public class LabSmokeTest {
     public void pausingTheActivitySavesAndReleasesTheMic() throws Exception {
         Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
         Context context = instrumentation.getTargetContext();
-        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
-        if (Build.VERSION.SDK_INT < 29) {
-            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_EXTERNAL_STORAGE);
-        }
+        grantCapturePermissions(instrumentation, context);
         RecordingStore store = new RecordingStore(context);
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
             awaitDemo(scenario);
