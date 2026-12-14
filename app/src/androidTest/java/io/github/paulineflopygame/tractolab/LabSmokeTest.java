@@ -46,6 +46,10 @@ public class LabSmokeTest {
         fail("El laboratorio no alcanzó el estado esperado: " + expression);
     }
 
+    private void awaitDemo(ActivityScenario<LabActivity> scenario) throws Exception {
+        await(scenario, "!!document.querySelector('#lanes') && document.querySelector('#lanes').getAttribute('aria-valuemax') > 0");
+    }
+
     private void chooseLanguage(ActivityScenario<LabActivity> scenario, String language) throws Exception {
         js(scenario, "(() => { const choice = document.querySelector('#language'); choice.value = '"
                 + language + "'; choice.dispatchEvent(new Event('change')); })()");
@@ -55,7 +59,7 @@ public class LabSmokeTest {
     @Test
     public void switchingLanguageKeepsTheSessionAndPersists() throws Exception {
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
-            await(scenario, "Number(document.querySelector('#lanes')?.getAttribute('aria-valuemax')) > 0");
+            awaitDemo(scenario);
             String previous = new org.json.JSONTokener(js(scenario, "LabLanguages.getPreference()")).nextValue().toString();
             try {
                 chooseLanguage(scenario, "es");
@@ -80,7 +84,7 @@ public class LabSmokeTest {
                 assertEquals("\"Vowel demo\"", js(scenario, "document.querySelector('#fileName').textContent"));
                 assertEquals("\"Tongue\"", js(scenario, "document.querySelector('#labels [data-i18n=tongue]').textContent"));
                 scenario.recreate();
-                await(scenario, "document.documentElement.lang === 'en' && document.querySelector('#language')?.value === 'en'");
+                await(scenario, "document.documentElement.lang === 'en' && (document.querySelector('#language') || {}).value === 'en'");
                 assertEquals("\"Close guide\"", js(scenario, "document.querySelector('#btnHelpClose').getAttribute('aria-label')"));
                 js(scenario, "window.sessionMarker = 73");
                 chooseLanguage(scenario, "system");
@@ -105,7 +109,7 @@ public class LabSmokeTest {
         RecordingStore store = new RecordingStore(context);
         RecordingStore.Take take = null;
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
-            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            awaitDemo(scenario);
             js(scenario, "window.captureResult = null; addEventListener('lab-capture', e => { " +
                     "if (e.detail[0] === 'finished') window.captureResult = e.detail; }); " +
                     "document.querySelector('#btnRec').click()");
@@ -135,7 +139,7 @@ public class LabSmokeTest {
                 assertTrue(wav.getInt(40) > 0);
             }
             scenario.recreate();
-            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            awaitDemo(scenario);
             js(scenario, "document.querySelector('#btnTakes').click()");
             String row = "Array.from(document.querySelectorAll('#takeList li')).find(li => li.querySelector('strong').textContent === " +
                     JSONObject.quote(take.name) + ")";
@@ -182,7 +186,7 @@ public class LabSmokeTest {
         }
         RecordingStore store = new RecordingStore(context);
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
-            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            awaitDemo(scenario);
             js(scenario, "addEventListener('lab-capture', e => { if (e.detail[0] === 'finished') " +
                     "window.lastTake = e.detail[1]; }); document.querySelector('#btnRec').click()");
             await(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed') === 'true'");
@@ -193,7 +197,7 @@ public class LabSmokeTest {
             RecordingStore.Take take = store.find(new JSONObject(js(scenario, "window.lastTake")).getString("id"));
             try (InputStream stream = store.open(take)) {
                 assertEquals('R', stream.read());
-                assertEquals("false", js(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed')"));
+                assertEquals("true", js(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed') === 'false'"));
             } finally {
                 context.getContentResolver().delete(take.uri, null, null);
             }
@@ -243,7 +247,7 @@ public class LabSmokeTest {
     @Test
     public void packagedDemoAndControlsWorkInWebView() throws Exception {
         try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
-            await(scenario, "Number(document.querySelector('#lanes')?.getAttribute('aria-valuemax')) > 0");
+            awaitDemo(scenario);
             assertEquals("true", js(scenario, "isSecureContext && typeof LabAudio.start === 'function'"));
             assertEquals("true", js(scenario, "document.querySelector('#glFallback').hidden"));
             js(scenario, "document.querySelector('[data-cam=profile]').click()");

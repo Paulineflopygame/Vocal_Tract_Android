@@ -234,7 +234,7 @@ function displayFolder(path) {
 
 function renderTakes() {
   const list = $('#takeList');
-  list.replaceChildren();
+  list.textContent = '';
   const folder = LabAudio.recordingFolder();
   $('#takesLocation').textContent = folder ? text('sharedLocation', {folder: displayFolder(folder)}) : text('privateLocation');
   const takes = JSON.parse(LabAudio.list());
@@ -1019,7 +1019,8 @@ function bind() {
       const policy = new DOMParser().parseFromString(await response.text(), 'text/html');
       const translations = policy.querySelectorAll('div[lang]');
       if (translations.length !== 2) throw new Error('missing translation');
-      body.replaceChildren(...translations);
+      body.textContent = '';
+      body.append(...translations);
     } catch (_) { body.textContent = text('privacyError'); }
   };
   $('#licences').ontoggle = async event => {

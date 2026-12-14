@@ -171,7 +171,9 @@ const LabI18n = (() => {
     try {
       if (native) locales = native.getSystemLanguages().split(',').filter(Boolean);
     } catch (_) { /* A WebView can resume before the system locale service is ready. */ }
-    if (!locales?.length) locales = navigator.languages?.length ? navigator.languages : [navigator.language || 'en'];
+    if (!locales || !locales.length) {
+      locales = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'];
+    }
     for (const locale of locales) {
       const base = locale.trim().toLowerCase().split(/[-_]/)[0];
       if (supported.includes(base)) return base;

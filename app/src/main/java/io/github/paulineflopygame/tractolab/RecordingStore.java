@@ -14,6 +14,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Log;
 
+import androidx.annotation.RequiresApi;
 import androidx.core.content.FileProvider;
 
 import org.json.JSONArray;
@@ -84,6 +85,7 @@ final class RecordingStore {
         }
     }
 
+    @RequiresApi(29)
     private static Uri collection() {
         return MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
     }
@@ -140,6 +142,7 @@ final class RecordingStore {
         return FOLDER.equals(MUSIC) ? new String[]{MUSIC} : new String[]{FOLDER, MUSIC};
     }
 
+    @RequiresApi(29)
     private Take saveShared(String folder, String name, long date, short[] samples, int count, int rate) throws IOException {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Audio.Media.DISPLAY_NAME, name);
@@ -186,6 +189,7 @@ final class RecordingStore {
         return new Take((folder.isEmpty() ? "p" : "l") + file.getName(), file.getName(), file.lastModified(), uri, folder);
     }
 
+    @RequiresApi(29)
     private List<Take> sharedTakes(Uri uri) throws IOException {
         String[] columns = {MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME,
                 MediaStore.Audio.Media.DATE_ADDED, MediaStore.Audio.Media.RELATIVE_PATH};
