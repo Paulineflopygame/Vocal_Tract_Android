@@ -82,11 +82,12 @@ public class LabSmokeTest {
                 scenario.recreate();
                 await(scenario, "document.documentElement.lang === 'en' && document.querySelector('#language')?.value === 'en'");
                 assertEquals("\"Close guide\"", js(scenario, "document.querySelector('#btnHelpClose').getAttribute('aria-label')"));
+                js(scenario, "window.sessionMarker = 73");
                 chooseLanguage(scenario, "system");
                 await(scenario, "document.querySelector('#language').value === 'system'");
                 await(scenario, "document.documentElement.lang === (LabLanguages.getSystemLanguages().split(',')" +
                         ".map(tag => tag.split('-')[0]).find(lang => ['es','en'].includes(lang)) || 'en')");
-                assertEquals("42", js(scenario, "window.sessionMarker"));
+                assertEquals("73", js(scenario, "window.sessionMarker"));
             } finally {
                 chooseLanguage(scenario, previous);
             }
@@ -139,8 +140,8 @@ public class LabSmokeTest {
             String row = "Array.from(document.querySelectorAll('#takeList li')).find(li => li.querySelector('strong').textContent === " +
                     JSONObject.quote(take.name) + ")";
             await(scenario, "!!(" + row + ")");
-            assertEquals(JSONObject.quote(folder.substring(0, folder.length() - 1)),
-                    js(scenario, row + ".querySelector('small').textContent"));
+            assertEquals(folder.substring(0, folder.length() - 1),
+                    new org.json.JSONTokener(js(scenario, row + ".querySelector('small').textContent")).nextValue());
             js(scenario, row + ".querySelector('button').click()");
             await(scenario, "document.querySelector('#fileName').textContent === " + JSONObject.quote(take.name));
             js(scenario, "document.querySelector('#btnTakes').click()");
@@ -168,6 +169,34 @@ public class LabSmokeTest {
             }
         } finally {
             if (take != null) context.getContentResolver().delete(take.uri, null, null);
+        }
+    }
+
+    @Test
+    public void pausingTheActivitySavesAndReleasesTheMic() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        Context context = instrumentation.getTargetContext();
+        instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.RECORD_AUDIO);
+        if (Build.VERSION.SDK_INT < 29) {
+            instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.WRITE_EXTERNAL_STORAGE);
+        }
+        RecordingStore store = new RecordingStore(context);
+        try (ActivityScenario<LabActivity> scenario = ActivityScenario.launch(LabActivity.class)) {
+            await(scenario, "document.querySelector('#lanes')?.getAttribute('aria-valuemax') > 0");
+            js(scenario, "addEventListener('lab-capture', e => { if (e.detail[0] === 'finished') " +
+                    "window.lastTake = e.detail[1]; }); document.querySelector('#btnRec').click()");
+            await(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed') === 'true'");
+            SystemClock.sleep(400);
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED);
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            await(scenario, "!!window.lastTake && !document.querySelector('#btnRec').disabled");
+            RecordingStore.Take take = store.find(new JSONObject(js(scenario, "window.lastTake")).getString("id"));
+            try (InputStream stream = store.open(take)) {
+                assertEquals('R', stream.read());
+                assertEquals("false", js(scenario, "document.querySelector('#btnRec').getAttribute('aria-pressed')"));
+            } finally {
+                context.getContentResolver().delete(take.uri, null, null);
+            }
         }
     }
 
