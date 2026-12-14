@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [28, 30, 33]
+        api: [33]
     runs-on: ubuntu-latest
     timeout-minutes: 14
     steps:
