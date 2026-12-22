@@ -4,7 +4,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
@@ -123,9 +122,16 @@ public final class LabActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        if (lab != null) {
-            lab.evaluateJavascript("window.dispatchEvent(new Event('lab-language'))", null);
-        }
+        refreshLanguage();
+    }
+
+    private void refreshLanguage() {
+        if (lab != null) lab.evaluateJavascript("window.dispatchEvent(new Event('lab-language'))", null);
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && audio != null) audio.startIfReady();
     }
 
     private final class LabChromeClient extends WebChromeClient {
@@ -150,7 +156,7 @@ public final class LabActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == LabAudio.MICROPHONE) {
-            audio.permissionResult(results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED);
+            audio.permissionResult();
         }
     }
 
@@ -206,6 +212,8 @@ public final class LabActivity extends Activity {
     protected void onResume() {
         super.onResume();
         audio.resume();
+        // Catch locale changes made in Settings while this WebView was suspended.
+        refreshLanguage();
     }
 
     @Override

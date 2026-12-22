@@ -65,9 +65,18 @@ function setIcon() {
 function makeBuffer(ch, len, sr) { try { return new AudioBuffer({ numberOfChannels: ch, length: len, sampleRate: sr }); } catch (e) { return ctx().createBuffer(ch, len, sr); } }
 function decode(ab) { const c = ctx(); return new Promise((res, rej) => { const p = c.decodeAudioData(ab, res, rej); if (p && p.catch) p.catch(rej); }); }
 
-let toastKey = null;
+let toastKey = null, toastParams;
 let busyKey = 'analyzing', busyParams;
-function toast(key) { toastKey = key; const el = $('#toast'); el.textContent = text(key); el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 5000); }
+function toast(key, params) {
+  toastKey = key;
+  toastParams = params;
+  $('#toastText').textContent = text(key, params);
+  $('#appSettings').hidden = key !== 'micDenied';
+  const el = $('#toast');
+  el.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('on'), key === 'micDenied' ? 12000 : 5000);
+}
 let loading = false;
 function updateControls() {
   const locked = loading || REC.pending || REC.on;
@@ -147,7 +156,8 @@ function recUI() {
   button.classList.toggle('rec', REC.on);
   button.setAttribute('aria-pressed', REC.on);
   const elapsed = Math.min(20, (performance.now() - REC.started) / 1000);
-  $('#recTxt').textContent = REC.on ? text('stopTimer', {time: number(elapsed, 1)}) : text('record');
+  $('#recTxt').textContent = REC.pending ? text(REC.on ? 'savingTake' : 'startingMic')
+      : REC.on ? text('stopTimer', {time: number(elapsed, 1)}) : text('record');
   updateControls();
 }
 function recStart() {
@@ -157,13 +167,13 @@ function recStart() {
   REC.pending = true;
   REC.autoplay = true;
   $('#toast').classList.remove('on');
-  updateControls();
+  recUI();
   LabAudio.start();
 }
 function recStop() {
   if (!REC.on || REC.pending) return;
   REC.pending = true;
-  updateControls();
+  recUI();
   LabAudio.stop();
 }
 
@@ -197,7 +207,7 @@ async function openTake(take, justRecorded = false, warning = null) {
     if (warning) toast(warning);
     else if (peak < 0.0001) toast('savedSilent');
     else if (buffer.duration < 0.3) toast('savedShort');
-    else if (justRecorded) toast(take.privateFile ? 'savedInApp' : 'savedPublic');
+    else if (justRecorded) toast(take.privateFile ? 'savedInApp' : 'savedPublic', {folder: displayFolder(take.folder)});
   } catch (error) {
     busy(false);
     toast(justRecorded ? 'savedAnalysisFailed' : 'unreadableTake');
@@ -218,10 +228,15 @@ function captureEvent(event) {
   else if (message && message !== 'captureCancelled') toast(message);
 }
 
+function displayFolder(path) {
+  return path ? path.replace(/\/$/, '') : text('inApp');
+}
+
 function renderTakes() {
   const list = $('#takeList');
-  list.replaceChildren();
-  $('#takesLocation').textContent = text(LabAudio.usesSharedFolder() ? 'sharedLocation' : 'privateLocation');
+  list.textContent = '';
+  const folder = LabAudio.recordingFolder();
+  $('#takesLocation').textContent = folder ? text('sharedLocation', {folder: displayFolder(folder)}) : text('privateLocation');
   const takes = JSON.parse(LabAudio.list());
   $('#takesStatus').textContent = !takes ? text('listFailed') : takes.length ? '' : text('noTakes');
   function action(label, callback) {
@@ -242,7 +257,9 @@ function renderTakes() {
       openTake(take);
     }), action('shareTake', () => LabAudio.share(take.id)));
     if (take.privateFile) controls.append(action('saveCopy', () => LabAudio.saveCopy(take.id)));
-    row.append(title, controls);
+    const location = document.createElement('small');
+    location.textContent = displayFolder(take.folder);
+    row.append(title, location, controls);
     list.append(row);
   }
 }
@@ -954,7 +971,7 @@ function renderLanguage() {
   setIcon();
   recUI();
   if (loading) $('#busyTxt').textContent = text(busyKey, busyParams);
-  if (toastKey) $('#toast').textContent = text(toastKey);
+  if (toastKey) $('#toastText').textContent = text(toastKey, toastParams);
   if ($('#takes').open) renderTakes();
   delete hudCache.st;
   delete hudCache.position;
@@ -973,6 +990,10 @@ function bind() {
   addEventListener('languagechange', refreshLanguage);
   addEventListener('lab-language', refreshLanguage);
   addEventListener('lab-capture', captureEvent);
+  $('#appSettings').onclick = () => {
+    $('#toast').classList.remove('on');
+    LabAudio.openAppSettings();
+  };
   $('#btnTakes').hidden = !window.LabAudio;
   $('#btnTakes').onclick = () => {
     pause();
@@ -998,7 +1019,8 @@ function bind() {
       const policy = new DOMParser().parseFromString(await response.text(), 'text/html');
       const translations = policy.querySelectorAll('div[lang]');
       if (translations.length !== 2) throw new Error('missing translation');
-      body.replaceChildren(...translations);
+      body.textContent = '';
+      body.append(...translations);
     } catch (_) { body.textContent = text('privacyError'); }
   };
   $('#licences').ontoggle = async event => {
